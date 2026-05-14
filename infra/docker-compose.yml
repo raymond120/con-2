@@ -1,0 +1,97 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: conserige-postgres
+    environment:
+      POSTGRES_USER: conserige
+      POSTGRES_PASSWORD: conserige
+      POSTGRES_DB: conserige
+    ports:
+      - "5435:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U conserige"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    container_name: conserige-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6381:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: conserige-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: conserige
+      MINIO_ROOT_PASSWORD: conserige-dev-secret
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: conserige-mailhog
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  # WAHA — WhatsApp HTTP API (https://waha.devlike.pro).
+  # Free Core image. Scan the QR once with your phone; messages then flow
+  # through a clean REST API with no Meta account required.
+  # Dashboard: http://localhost:3030  (login: dev / dev)
+  # Set WHATSAPP_PROVIDER=waha and WAHA_BASE_URL=http://localhost:3030 in apps/api/.env
+  waha:
+    image: devlikeapro/waha:latest
+    container_name: conserige-waha
+    restart: unless-stopped
+    ports:
+      - "3030:3000"
+    environment:
+      # Auto-start the "default" session and persist auth state to a volume so
+      # you only have to scan the QR once.
+      WHATSAPP_DEFAULT_ENGINE: NOWEB
+      WHATSAPP_START_SESSION: default
+      WHATSAPP_RESTART_ALL_SESSIONS: "True"
+      # Webhook delivery — points back to this host's API.
+      # host.docker.internal works on Docker Desktop (Windows/Mac).
+      WHATSAPP_HOOK_URL: http://host.docker.internal:4000/webhooks/whatsapp
+      WHATSAPP_HOOK_EVENTS: message
+      # Optional bearer-style protection on the WAHA API itself.
+      WHATSAPP_API_KEY: conserige-waha-dev-key
+      # Print the pairing QR to container logs (visible via `docker logs conserige-waha`).
+      WAHA_PRINT_QR: "True"
+      # Dashboard credentials.
+      WAHA_DASHBOARD_USERNAME: dev
+      WAHA_DASHBOARD_PASSWORD: dev
+    volumes:
+      - wahadata:/app/.sessions
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  pgdata:
+  redisdata:
+  miniodata:
+  wahadata:

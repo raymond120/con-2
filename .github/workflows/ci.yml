@@ -1,0 +1,172 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main]
+
+jobs:
+  typecheck:
+    name: TypeScript
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: latest }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20", cache: "pnpm" }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @conserige/api run build --noEmit || true
+        working-directory: apps/api
+      - run: pnpm --filter @conserige/web run build
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:4000
+          SKIP_ENV_VALIDATION: "true"
+
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: latest }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20", cache: "pnpm" }
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @conserige/api exec tsc --noEmit
+      - run: pnpm --filter @conserige/web exec tsc --noEmit
+
+  test-api:
+    name: API Unit Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: conserige
+          POSTGRES_PASSWORD: conserige
+          POSTGRES_DB: conserige_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+    env:
+      DATABASE_URL: postgresql://conserige:conserige@localhost:5432/conserige_test
+      REDIS_URL: redis://localhost:6379
+      JWT_PRIVATE_KEY: ${{ secrets.JWT_PRIVATE_KEY }}
+      JWT_PUBLIC_KEY: ${{ secrets.JWT_PUBLIC_KEY }}
+      ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: latest }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20", cache: "pnpm" }
+      - run: pnpm install --frozen-lockfile
+      - run: npx prisma migrate deploy
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://conserige:conserige@localhost:5432/conserige_test
+      - run: pnpm --filter @conserige/api test
+        env:
+          DATABASE_URL: postgresql://conserige:conserige@localhost:5432/conserige_test
+
+  playwright:
+    name: Playwright E2E
+    runs-on: ubuntu-latest
+    needs: [typecheck, test-api]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: conserige
+          POSTGRES_PASSWORD: conserige
+          POSTGRES_DB: conserige_e2e
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      DATABASE_URL: postgresql://conserige:conserige@localhost:5432/conserige_e2e
+      REDIS_URL: redis://localhost:6379
+      JWT_PRIVATE_KEY: ${{ secrets.JWT_PRIVATE_KEY }}
+      JWT_PUBLIC_KEY: ${{ secrets.JWT_PUBLIC_KEY }}
+      ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+      NEXT_PUBLIC_API_URL: http://localhost:4000
+      NODE_ENV: test
+      E2E_ADMIN_EMAIL: admin@conserige.qa
+      E2E_ADMIN_PASSWORD: Admin1234!
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: latest }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20", cache: "pnpm" }
+      - run: pnpm install --frozen-lockfile
+      - run: npx playwright install --with-deps chromium
+      - name: Migrate DB
+        run: npx prisma migrate deploy
+        working-directory: apps/api
+      - name: Seed DB with test admin
+        run: npx tsx prisma/seed.ts
+        working-directory: apps/api
+        continue-on-error: true
+      - name: Start API
+        run: pnpm --filter @conserige/api run start &
+        env:
+          PORT: 4000
+      - name: Build and start web
+        run: pnpm --filter @conserige/web run build && pnpm --filter @conserige/web run start &
+        env:
+          PORT: 3001
+      - name: Wait for services
+        run: |
+          npx wait-on http://localhost:4000/health/live http://localhost:3001 --timeout 60000
+      - name: Run Playwright tests
+        run: pnpm playwright
+        env:
+          BASE_URL: http://localhost:3001
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+
+  migrate-check:
+    name: Migration Dry-Run
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: conserige
+          POSTGRES_PASSWORD: conserige
+          POSTGRES_DB: conserige_migrate_check
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 5s
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: latest }
+      - uses: actions/setup-node@v4
+        with: { node-version: "20", cache: "pnpm" }
+      - run: pnpm install --frozen-lockfile
+      - run: npx prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script
+        working-directory: apps/api
+        env:
+          DATABASE_URL: postgresql://conserige:conserige@localhost:5432/conserige_migrate_check

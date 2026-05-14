@@ -1,0 +1,1150 @@
+
+نظام كونسيرج قطر
+Qatar Concierge System
+
+دليل إعداد Airtable
+خطوة بخطوة - من الصفر إلى قاعدة بيانات جاهزة
+
+الإصدار 1.0 | مايو 2026
+الدوحة - دولة قطر
+
+
+مقدمة
+هذه الوثيقة دليل عملي تفصيلي لإعداد قاعدة بيانات Airtable كاملة لنظام كونسيرج قطر. الهدف هو أن تتمكن من اتباع الخطوات حرفياً والحصول على قاعدة بيانات جاهزة تماماً للربط مع Make.com في نهاية اليوم.
+
+لماذا Airtable؟
+قاعدة بيانات + Dashboard في خدمة واحدة
+لا يحتاج خبرة برمجية
+API قوي يربط بسهولة مع Make.com
+Views متعددة (Grid, Kanban, Calendar, Gallery)
+Automations مدمجة
+مجاني للبداية، يكلف $24/شهر للنسخة الكاملة
+
+نظرة عامة على البنية
+سنبني 7 جداول مترابطة في Workspace واحد:
+
+Customers - العملاء
+Conversations - المحادثات
+Tickets - الطلبات (الجدول المحوري)
+Suppliers - الموردين
+Team Members - أعضاء الفريق
+Transactions - المعاملات المالية
+Service Types - أنواع الخدمات
+
+الوقت المتوقع
+إعداد قاعدة البيانات كاملة يأخذ 3-5 ساعات عمل متواصل. خصص يوم كامل لهذي المرحلة وقم بها بدون مقاطعة لتجنب الأخطاء.
+
+
+الجزء الأول: إعداد الحساب والمساحة
+
+الخطوة 1: إنشاء حساب Airtable
+افتح المتصفح وانتقل إلى airtable.com
+اضغط Sign Up في الزاوية العلوية اليمنى
+استخدم إيميل الشركة (info@yourcompany.qa) وليس الإيميل الشخصي
+أكمل التحقق من البريد
+اختر باقة Team Plan ($24/شهر) - لا تبدأ بالمجانية لأنها محدودة
+
+الخطوة 2: إعداد Workspace
+بعد تسجيل الدخول، اضغط + Add a workspace في الشريط الجانبي
+اسم Workspace: Qatar Concierge
+الوصف: Production database for concierge operations
+اضغط Create workspace
+
+الخطوة 3: إنشاء Base الأساسي
+داخل Workspace، اضغط + Add a base
+اختر Start from scratch (ابدأ من الصفر)
+اسم الـ Base: Concierge Operations
+الأيقونة: اختر أيقونة مميزة (مثل 💼 أو 🎩)
+اللون: أزرق غامق (يتناسب مع البراند)
+اضغط Create base
+
+الخطوة 4: حذف الجدول الافتراضي
+Airtable ينشئ جدول افتراضي اسمه Table 1. سنحذفه ونبني جداولنا من الصفر:
+اضغط على السهم بجانب Table 1
+اختر Delete table
+أكد الحذف
+
+
+الجزء الثاني: الجدول 1 - Customers
+جدول العملاء هو نقطة البداية. كل عميل يرسل رسالة سيُسجل هنا تلقائياً.
+
+إنشاء الجدول
+اضغط + بجانب tab الجداول لإنشاء جدول جديد
+اسم الجدول: Customers
+الوصف: All customers registered in the system
+اضغط Create table
+
+الحقول المطلوبة
+أضف الحقول التالية بنفس الترتيب (المربع الأول يأتي افتراضياً، فقط اضبط اسمه):
+
+اسم الحقل
+نوع الحقل
+الإعدادات / الخيارات
+الوصف
+Customer ID
+Autonumber
+Format: CUS-{0001}
+معرف فريد تلقائي
+Full Name
+Single line text
+Required
+الاسم الكامل
+WhatsApp Number
+Phone number
+Country: Qatar (+974)
+رقم واتساب (Primary Key)
+Email
+Email
+Optional
+بريد إلكتروني
+Language
+Single select
+Options: Arabic, English
+اللغة المفضلة
+VIP Level
+Single select
+Regular, Silver, Gold, Platinum
+مستوى العميل
+Total Orders
+Count
+From Tickets table
+عدد الطلبات تلقائياً
+Total Revenue
+Rollup
+Sum of Total Revenue
+إجمالي الإيرادات
+Last Order Date
+Rollup
+Max of Created date
+تاريخ آخر طلب
+Notes
+Long text
+Multi-line
+تفضيلات وملاحظات
+Preferred Restaurants
+Multiple select
+Add as needed
+مطاعم مفضلة
+Dietary Restrictions
+Multiple select
+Halal, Vegan, Allergies
+قيود غذائية
+Date of Birth
+Date
+For birthday wishes
+تاريخ الميلاد
+Created Time
+Created time
+Auto
+تاريخ التسجيل
+Last Modified
+Last modified time
+Auto
+آخر تعديل
+Status
+Single select
+Active, Inactive, Blocked
+حالة العميل
+
+إعدادات Single Select - VIP Level
+Regular: لون رمادي - العميل العادي
+Silver: لون فضي - 10+ طلب أو 5,000 ريال
+Gold: لون ذهبي - 25+ طلب أو 15,000 ريال
+Platinum: لون أرجواني - 50+ طلب أو 30,000 ريال
+
+إعداد الـ Rollup Fields
+Total Orders (Count)
+بعد إنشاء جدول Tickets (سنفعله لاحقاً)، ارجع لهذا الحقل
+اختر Table: Tickets
+اختر Link field: Customer
+اختر Trigger: Count all linked records
+
+Total Revenue (Rollup)
+اختر Table: Tickets
+اختر Link field: Customer
+اختر Field to roll up: Total Revenue
+اختر Function: SUM(values)
+Format: Currency, QAR (ر.ق)
+
+إنشاء Views (طرق العرض)
+View 1: All Customers (الافتراضي)
+النوع: Grid
+Sort: Last Order Date - Descending
+
+View 2: VIP Customers
+اضغط Create new view > Grid view
+الاسم: VIP Customers
+Add filter: VIP Level is any of (Gold, Platinum)
+Sort: Total Revenue - Descending
+
+View 3: New This Month
+Create new view > Grid view
+الاسم: New This Month
+Add filter: Created Time is within the past month
+Sort: Created Time - Descending
+
+View 4: Birthday This Month
+Create new view > Calendar view
+الاسم: Birthdays
+Date field: Date of Birth
+
+
+الجزء الثالث: الجدول 2 - Tickets (الأهم)
+تنبيه
+هذا الجدول هو القلب النابض للنظام. خذ وقتك في إعداده بدقة. كل خطأ هنا يكلف وقت طويل لاحقاً.
+
+إنشاء الجدول
+اضغط + لإنشاء جدول جديد
+اسم الجدول: Tickets
+الوصف: All service requests from customers
+
+الحقول المطلوبة (مرتبة)
+اسم الحقل
+نوع الحقل
+الإعدادات / الخيارات
+الوصف
+Ticket ID
+Autonumber
+Format: TKT-{0001}
+رقم تذكرة فريد
+Customer
+Link to record
+Table: Customers
+ربط بالعميل
+Service Type
+Single select
+7 options below
+نوع الخدمة
+Status
+Single select
+5 options below
+حالة الطلب
+Priority
+Single select
+Low, Medium, High, Urgent
+الأولوية
+Request Summary
+Single line text
+Short summary
+ملخص الطلب
+Request Details
+Long text
+JSON from Claude
+التفاصيل الكاملة
+Assigned To
+Link to record
+Table: Team Members
+الموظف المسؤول
+Supplier
+Link to record
+Table: Suppliers
+المورد المُنفذ
+Conversation
+Link to record
+Table: Conversations
+المحادثة الأصلية
+Client Fee
+Currency
+QAR, default 0
+رسوم من العميل
+Supplier Commission
+Currency
+QAR, default 0
+عمولة من المورد
+Total Revenue
+Formula
+See formula below
+إجمالي الربح
+Service Cost
+Currency
+QAR
+تكلفة الخدمة الفعلية
+Net Profit
+Formula
+See formula below
+صافي الربح
+Customer Rating
+Rating
+Max: 5
+تقييم العميل
+Customer Feedback
+Long text
+Optional
+ملاحظات العميل
+Internal Notes
+Long text
+For team only
+ملاحظات داخلية
+Created Time
+Created time
+Auto
+وقت الإنشاء
+Started Time
+Date
+When status = In Progress
+وقت البدء
+Completed Time
+Date
+When status = Completed
+وقت الإنجاز
+Duration (hours)
+Formula
+See formula below
+مدة الإنجاز
+AI Confidence
+Number
+0.0 to 1.0
+ثقة الذكاء الاصطناعي
+Attachments
+Attachment
+Multiple
+ملفات مرفقة
+
+Service Type - الخيارات والألوان
+اسم الحقل
+نوع الحقل
+الإعدادات / الخيارات
+الوصف
+Restaurant
+Color: Red
+🍽️
+حجز مطاعم
+Hotel
+Color: Blue
+🏨
+حجز فنادق
+Flight
+Color: Purple
+✈️
+حجز طيران
+PRO Services
+Color: Orange
+📋
+تخليص معاملات
+Translation
+Color: Green
+🌐
+ترجمة
+Delivery
+Color: Yellow
+🚚
+توصيل
+Shopping
+Color: Pink
+🛍️
+شراء أغراض
+
+Status - الخيارات والألوان
+اسم الحقل
+نوع الحقل
+الإعدادات / الخيارات
+الوصف
+New
+Color: Blue
+Default for new
+جديد
+In Progress
+Color: Yellow
+العمل جارٍ
+قيد التنفيذ
+Awaiting Customer
+Color: Orange
+ينتظر رد
+بانتظار العميل
+Completed
+Color: Green
+تم
+مكتمل
+Cancelled
+Color: Red
+ملغي
+ملغي
+
+الـ Formulas المطلوبة
+Formula: Total Revenue
+{Client Fee} + {Supplier Commission}
+Format: Currency, QAR (ر.ق)
+Decimal Places: 2
+
+Formula: Net Profit
+{Total Revenue} - IF({Service Cost}, {Service Cost}, 0)
+Format: Currency, QAR
+
+Formula: Duration (hours)
+IF(
+  AND({Started Time}, {Completed Time}),
+  DATETIME_DIFF({Completed Time}, {Started Time}, 'hours'),
+  IF(
+    {Started Time},
+    DATETIME_DIFF(NOW(), {Started Time}, 'hours'),
+    BLANK()
+  )
+)
+Format: Number, 1 decimal
+
+إنشاء Views للـ Tickets
+View 1: Kanban Board (الأهم)
+اضغط Create new view > Kanban
+الاسم: Kanban Board
+Stack by: Status
+Card preview fields: Customer, Service Type, Priority, Created Time
+Hide field: Internal Notes, Attachments (للوضوح)
+
+View 2: New Tickets
+النوع: Grid
+Filter: Status is New
+Sort: Priority (Urgent first), then Created Time
+Color: Red for Urgent
+
+View 3: My Tickets
+النوع: Grid
+Filter: Assigned To is the current user
+Sort: Priority, Created Time
+
+View 4: Today's Tickets
+النوع: Grid
+Filter: Created Time is today
+Group by: Service Type
+
+View 5: This Week
+النوع: Calendar
+Date field: Created Time
+Filter: This week
+
+View 6: Completed (Last 30 Days)
+النوع: Grid
+Filter: Status is Completed AND Completed Time is within past 30 days
+Sort: Completed Time - Descending
+
+View 7: By Service Type
+النوع: Grid
+Group by: Service Type
+Sort: Created Time - Descending
+
+View 8: Revenue Dashboard
+النوع: Grid
+Filter: Status is Completed
+Hide: Most non-financial fields
+Show: Customer, Service Type, Client Fee, Supplier Commission, Total Revenue, Net Profit, Completed Time
+Summary bar: Sum of Total Revenue, Sum of Net Profit
+
+
+الجزء الرابع: الجدول 3 - Conversations
+لتتبع كل المحادثات بين العملاء والنظام، مهم للسياق التاريخي وتدريب الذكاء الاصطناعي مستقبلاً.
+
+إنشاء الجدول
+اضغط + لإنشاء جدول جديد
+اسم الجدول: Conversations
+
+الحقول
+اسم الحقل
+نوع الحقل
+الإعدادات / الخيارات
+الوصف
+Conversation ID
+Autonumber
+Format: CONV-{0001}
+معرف فريد
+Customer
+Link to record
+Table: Customers
+العميل
+Status
+Single select
+Active, Closed, Archived
+حالة المحادثة
+Started At
+Created time
+Auto
+وقت البدء
+Last Message At
+Last modified time
+Auto
+آخر رسالة
+Total Messages
+Count
+From Messages table
+عدد الرسائل
+Related Tickets
+Link to record
+Table: Tickets
+التذاكر المرتبطة
+Initial Intent
+Single select
+Same as Service Type
+النية الأولية
+Final Intent
+Single select
+What it ended being
+النية النهائية
+AI Confidence Avg
+Rollup
+From Messages
+متوسط الثقة
+Escalated to Human
+Checkbox
+—
+تم تحويلها لموظف
+Resolution Time (min)
+Formula
+See below
+زمن الحل
+Sentiment
+Single select
+Positive, Neutral, Negative
+المشاعر العامة
+Tags
+Multiple select
+Add as needed
+علامات
+
+Formula: Resolution Time
+IF(
+  {Status} = 'Closed',
+  DATETIME_DIFF({Last Message At}, {Started At}, 'minutes'),
+  BLANK()
+)
+
+Views
+Active Conversations: Filter Status = Active, sort by Last Message At
+Escalated: Filter Escalated to Human = checked
+Negative Sentiment: Filter Sentiment = Negative (للمتابعة)
+
+
+الجزء الخامس: الجدول 4 - Suppliers
+شبكة الموردين هي عمود نجاحك. كل مورد تتعامل معه يُسجل هنا مع تفاصيله ونسبة عمولته.
+
+الحقول
+اسم الحقل
+نوع الحقل
+الإعدادات / الخيارات
+الوصف
+Supplier ID
+Autonumber
+Format: SUP-{0001}
+معرف فريد
+Name
+Single line text
+Required
+اسم المورد
+Name (Arabic)
+Single line text
+Optional
+الاسم بالعربية
+Category
+Single select
+Same as Service Type
+الفئة
+Sub-category
+Single line text
+More specific
+تصنيف فرعي
+Contact Person
+Single line text
+—
+الشخص المسؤول
+Phone
+Phone number
++974
+رقم التواصل
+WhatsApp
+Phone number
+If different
+واتساب
+Email
+Email
+—
+بريد إلكتروني
+Address
+Long text
+—
+العنوان
+Location
+URL
+Google Maps link
+الموقع على الخريطة
+Working Hours
+Single line text
+e.g., 9 AM - 11 PM
+ساعات العمل
+Commission Rate
+Percent
+Default 10%
+نسبة العمولة
+Payment Terms
+Single select
+Immediate, Weekly, Monthly
+شروط الدفع
+Total Orders
+Count
+From Tickets
+عدد الطلبات
+Total Revenue Generated
+Rollup
+Sum from Tickets
+إجمالي الإيرادات
+Rating
+Rating
+Max: 5
+تقييم الجودة
+Reliability Score
+Number
+0-100
+موثوقية
+Status
+Single select
+Active, Inactive, Blacklisted
+الحالة
+Notes
+Long text
+—
+ملاحظات
+Agreement Document
+Attachment
+PDF/Image
+وثيقة الاتفاقية
+Created
+Created time
+Auto
+تاريخ الإضافة
+
+Views
+By Category: Group by Category, ranked by Rating
+Top Suppliers: Filter Status = Active, Sort by Total Revenue desc
+Need Renewal: Filter where Agreement Document is empty
+Restaurants Directory: Filter Category = Restaurant
+Hotels Directory: Filter Category = Hotel
+
+نصيحة عملية
+أضف 15-20 مورد على الأقل قبل الإطلاق. اعمل اتفاقيات مكتوبة ووثقها في حقل Agreement Document. هذا يحميك قانونياً ويعكس احترافيتك.
+
+
+الجزء السادس: الجدول 5 - Team Members
+بيانات فريقك. حتى لو أنت لحالك في البداية، أضف نفسك كموظف.
+
+الحقول
+اسم الحقل
+نوع الحقل
+الإعدادات / الخيارات
+الوصف
+Member ID
+Autonumber
+Format: TM-{001}
+معرف فريد
+Full Name
+Single line text
+Required
+الاسم الكامل
+Role
+Single select
+Operator, Manager, Admin, Owner
+الدور
+Email
+Email
+Required, used for login
+بريد إلكتروني
+Phone
+Phone number
++974
+رقم التواصل
+Profile Photo
+Attachment
+Single
+صورة شخصية
+Active Tickets
+Count
+From Tickets where Assigned To = this
+طلبات نشطة
+Completed This Month
+Count
+Filtered rollup
+أنجز هذا الشهر
+Average Rating
+Rollup
+Avg of Customer Rating
+متوسط التقييم
+Languages
+Multiple select
+Arabic, English, French, etc.
+اللغات
+Specialties
+Multiple select
+Service Types
+تخصصات
+Status
+Single select
+Active, On Leave, Inactive
+الحالة
+Joined Date
+Date
+—
+تاريخ الانضمام
+Notes
+Long text
+—
+ملاحظات
+
+الأدوار وصلاحياتها
+اسم الحقل
+نوع الحقل
+الإعدادات / الخيارات
+الوصف
+Owner
+أنت
+كل الصلاحيات
+إعدادات النظام، التقارير المالية، إدارة الجميع
+Admin
+مدير
+صلاحيات إدارية
+إدارة الفريق، التقارير، الموردين، الإعدادات
+Manager
+مشرف
+صلاحيات إشراف
+تعيين الطلبات، متابعة الفريق، تقارير محدودة
+Operator
+موظف
+تنفيذ فقط
+تنفيذ الطلبات المعينة له فقط
+
+
+الجزء السابع: الجدول 6 - Transactions
+السجل المالي الكامل. كل ريال داخل وخارج النظام يُسجل هنا.
+
+الحقول
+اسم الحقل
+نوع الحقل
+الإعدادات / الخيارات
+الوصف
+Transaction ID
+Autonumber
+Format: TXN-{0001}
+معرف فريد
+Ticket
+Link to record
+Table: Tickets
+التذكرة المرتبطة
+Customer
+Lookup
+From Ticket
+العميل (تلقائي)
+Supplier
+Lookup
+From Ticket
+المورد (تلقائي)
+Type
+Single select
+5 options below
+نوع المعاملة
+Amount
+Currency
+QAR, can be negative
+المبلغ
+Direction
+Single select
+Incoming, Outgoing
+اتجاه المال
+Payment Method
+Single select
+Cash, Card, Bank, Online
+طريقة الدفع
+Reference Number
+Single line text
+Invoice/Receipt number
+رقم المرجع
+Status
+Single select
+Pending, Completed, Failed, Refunded
+الحالة
+Date
+Date
+Required
+تاريخ المعاملة
+Notes
+Long text
+—
+ملاحظات
+Receipt
+Attachment
+PDF/Image
+إيصال
+Created Time
+Created time
+Auto
+وقت التسجيل
+
+Type - الخيارات
+اسم الحقل
+نوع الحقل
+الإعدادات / الخيارات
+الوصف
+Client Payment
+دفع من العميل
+Direction: Incoming
+العميل يدفع لنا
+Supplier Commission
+عمولة من المورد
+Direction: Incoming
+المورد يدفع لنا
+Supplier Payment
+دفع للمورد
+Direction: Outgoing
+نحن ندفع للمورد
+Refund
+استرداد
+Direction: Outgoing
+استرداد لعميل
+Expense
+مصروف
+Direction: Outgoing
+مصاريف تشغيلية
+
+Views المالية
+Today's Transactions: Filter Date = today
+This Month: Group by Type, sum Amount
+Pending Receivables: Filter Status = Pending AND Direction = Incoming
+Pending Payments: Filter Status = Pending AND Direction = Outgoing
+By Supplier: Group by Supplier, sum Amount (الذمم)
+
+
+الجزء الثامن: الجدول 7 - Service Types
+إعدادات كل خدمة من السبعة. يستخدمه النظام لتحديد القواعد والأسعار.
+
+الحقول
+اسم الحقل
+نوع الحقل
+الإعدادات / الخيارات
+الوصف
+Service Name
+Single line text
+Primary
+اسم الخدمة
+Name (Arabic)
+Single line text
+—
+بالعربية
+Code
+Single line text
+restaurant, hotel, etc.
+الكود البرمجي
+Icon
+Single line text
+🍽️
+أيقونة
+Description
+Long text
+—
+وصف
+Base Fee
+Currency
+QAR
+رسم أساسي
+Commission Type
+Single select
+Fixed, Percentage, Tiered
+نوع العمولة
+Commission Rate
+Percent
+—
+نسبة العمولة
+Average Processing Time
+Number
+In minutes
+الوقت المتوسط
+Required Fields
+Long text
+JSON list
+الحقول المطلوبة
+System Prompt
+Long text
+للذكاء الاصطناعي
+Prompt النظام
+Active
+Checkbox
+Default: true
+نشط
+Display Order
+Number
+1, 2, 3...
+ترتيب العرض
+Total Orders
+Count
+From Tickets
+عدد الطلبات
+Total Revenue
+Rollup
+Sum from Tickets
+إجمالي الإيرادات
+
+البيانات الأولية (أضفها يدوياً)
+أضف 7 سجلات لأنواع الخدمات السبعة:
+
+اسم الحقل
+نوع الحقل
+الإعدادات / الخيارات
+الوصف
+restaurant
+Restaurant
+حجز مطاعم
+30 min
+hotel
+Hotel
+حجز فنادق
+2 hours
+flight
+Flight
+حجز طيران
+1 hour
+pro
+PRO Services
+تخليص معاملات
+3 days
+translation
+Translation
+ترجمة
+2 days
+delivery
+Delivery
+توصيل
+2 hours
+shopping
+Shopping
+شراء أغراض
+4 hours
+
+
+الجزء التاسع: Automations المهمة
+Airtable يدعم Automations مدمجة. أضف هذي الـ Automations لجعل النظام أكثر ذكاءً وأقل عبء يدوي.
+
+Automation 1: تحديث VIP Level تلقائياً
+Trigger: When record is updated في Customers
+Watched fields: Total Revenue
+Action: Update Record
+
+Conditions:
+If Total Revenue >= 30000 → Set VIP Level = Platinum
+Else if >= 15000 → Gold
+Else if >= 5000 → Silver
+Else → Regular
+
+Automation 2: إشعار التذاكر المتأخرة
+Trigger: At scheduled time (every hour)
+Find records: Tickets where Status = In Progress AND Duration > 4 hours
+Action: Send Slack/Email notification to Assigned To
+
+Automation 3: تحديث Started Time تلقائياً
+Trigger: When record matches conditions
+Condition: Status changes to In Progress
+Action: Update record - Set Started Time = NOW()
+
+Automation 4: تحديث Completed Time تلقائياً
+Trigger: Status changes to Completed
+Action: Update record - Set Completed Time = NOW()
+
+Automation 5: إنشاء Transaction عند إنجاز التذكرة
+Trigger: When record matches conditions
+Condition: Status changes to Completed AND Total Revenue > 0
+Action 1: Create Transaction (Client Payment)
+Action 2: Create Transaction (Supplier Commission) if applicable
+
+Automation 6: تذكير لطلب التقييم
+Trigger: Scheduled (daily at 6 PM)
+Find: Tickets where Status = Completed AND Customer Rating is empty AND Completed Time was yesterday
+Action: Add to a 'Need Rating Request' list
+
+
+الجزء العاشر: Interface Designer
+Airtable Interface Designer يحول قاعدة بياناتك لتطبيق ويب احترافي بدون كود. هذي الواجهات راح يستخدمها فريقك (قبل بناء Softr) أو حتى بدل Softr للبداية.
+
+الواجهات الأساسية
+Interface 1: Operator Dashboard
+اسم: Operator Dashboard
+للمستخدم: Operators / Team Members
+
+الصفحات:
+Home: ملخص اليوم (طلبات جديدة، طلباته، الأرقام)
+Tickets Board: Kanban view كاملة
+My Tickets: طلباته فقط
+Customers: قائمة العملاء
+Suppliers: دليل الموردين
+
+Interface 2: Manager Dashboard
+اسم: Manager Dashboard
+للمستخدم: Managers / Admins
+
+الصفحات:
+Overview: KPIs المهمة
+Team Performance: أداء كل موظف
+Financial Reports: تقارير الإيرادات
+Supplier Performance: أداء الموردين
+Customer Insights: تحليل العملاء
+
+بناء Interface 1: Operator Dashboard
+خطوة 1: إنشاء Interface
+في الـ Base، اضغط Interfaces في الشريط الجانبي
+اضغط + Create new interface
+اختر Layouts > Dashboard
+اسم: Operator Dashboard
+اختر Permissions: Specific people only > أضف الـ Operators
+
+خطوة 2: تصميم Home Page
+أضف العناصر التالية بهذا الترتيب:
+
+Header: 'مرحباً [Current User]'
+Number elements (4 cards):
+Card 1: New Tickets Today (Count from Tickets where Created = today AND Status = New)
+Card 2: My Active Tickets (Count from Tickets where Assigned To = current user)
+Card 3: Completed This Week (Count)
+Card 4: Avg Rating (Rollup)
+
+List element: آخر 10 طلبات (من Tickets، Sort by Created desc, Limit 10)
+Quick Actions: زر 'إنشاء تذكرة يدوية'
+
+خطوة 3: صفحة Tickets Board
+Add new page > Layouts > Record review
+Source: Tickets table, View: Kanban Board
+اختر اللي يظهر في كل بطاقة
+فعّل Filtering و Sorting
+
+نصيحة الواجهة
+ابدأ بسيط. كل صفحة لها هدف واحد. لا تحشر عناصر كثيرة في صفحة واحدة. الوضوح أهم من المعلومات.
+
+
+الجزء الحادي عشر: API و Integration
+للربط مع Make.com وأدوات أخرى، تحتاج Personal Access Token من Airtable.
+
+إنشاء Personal Access Token
+اضغط على صورتك في الأعلى > Developer hub
+اضغط Personal access tokens > Create new token
+Name: Make.com Integration
+Scopes (الصلاحيات): 
+data.records:read
+data.records:write
+schema.bases:read
+webhook:manage
+Access: اختر Workspace: Qatar Concierge
+اضغط Create token
+احفظ الـ Token في مكان آمن (لن يظهر مرة ثانية)
+
+تحذير أمني
+الـ Personal Access Token يعطي صلاحيات كاملة لقاعدة بياناتك. لا تشاركه أبداً. لا تضعه في كود مشترك. إذا تسرب، احذفه فوراً وأنشئ واحد جديد.
+
+اختبار الـ API
+جرب جلب البيانات عبر API لتتأكد إن كل شي شغال:
+
+curl "https://api.airtable.com/v0/{BASE_ID}/Customers" \
+  -H "Authorization: Bearer {YOUR_TOKEN}"
+
+# Response should be JSON with records
+
+الحصول على Base ID
+افتح airtable.com/api
+اختر الـ Base
+الـ Base ID يبدأ بـ 'app' (مثل appXYZ123)
+احفظه - راح تحتاجه في Make.com
+
+
+الجزء الثاني عشر: النسخ الاحتياطي والأمان
+
+النسخ الاحتياطي اليدوي
+يومياً (في البداية)
+في كل جدول: اضغط على رمز ... > Download CSV
+احفظ الملفات في مجلد محلي مع التاريخ
+ارفعها لـ Google Drive في مجلد 'Concierge Backups'
+
+أسبوعياً (بعد الاستقرار)
+اضغط على Base name > Workspaces > Duplicate this base
+سمها 'Backup-YYYY-MM-DD'
+احتفظ بآخر 4 نسخ احتياطية على الأقل
+
+النسخ الاحتياطي التلقائي
+استخدم Make.com لعمل نسخة يومية تلقائية:
+Scenario جديد: "Daily Airtable Backup"
+Trigger: Schedule (daily at 2 AM)
+Module: Airtable - Get records (لكل جدول)
+Module: Google Drive - Create file (CSV)
+Module: Email - Send confirmation
+
+الأمان الأساسي
+Two-Factor Authentication: فعّلها فوراً على حسابك
+Strong Password: 16+ حرف، Manager كلمات السر
+Access Control: كل موظف له صلاحيات حسب دوره
+Audit Log: راجع الـ Activity Log أسبوعياً
+Sensitive Data: لا تخزن أرقام بطاقات أو كلمات سر
+
+ما الذي يجب أن لا يكون في Airtable؟
+أرقام بطاقات الائتمان (استخدم بوابة دفع متخصصة)
+كلمات سر العملاء
+نسخ من جوازات السفر (استخدم تخزين مشفر)
+بيانات طبية حساسة
+معلومات يطلب العميل حذفها
+
+
+قائمة التحقق النهائية
+قبل ربط Airtable مع Make.com، تأكد من إنجاز كل النقاط التالية:
+
+الإعداد الأساسي
+☐ حساب Airtable مع باقة Team
+☐ Workspace باسم Qatar Concierge
+☐ Base باسم Concierge Operations
+☐ Two-Factor Authentication مفعّل
+
+الجداول السبعة
+☐ Customers - جميع الحقول والـ Views
+☐ Tickets - جميع الحقول والـ Formulas والـ Views
+☐ Conversations - جاهز
+☐ Suppliers - جاهز مع 15+ مورد
+☐ Team Members - أضفت نفسك على الأقل
+☐ Transactions - جاهز
+☐ Service Types - 7 خدمات مضافة
+
+العلاقات بين الجداول
+☐ Customer ← Tickets (Link)
+☐ Tickets ← Conversations (Link)
+☐ Tickets ← Suppliers (Link)
+☐ Tickets ← Team Members (Link)
+☐ Transactions ← Tickets (Link)
+
+الـ Automations
+☐ VIP Level تلقائي
+☐ Started/Completed Time تلقائي
+☐ Transaction creation تلقائي
+☐ Late tickets notification
+
+الواجهات (Interfaces)
+☐ Operator Dashboard
+☐ Manager Dashboard (يمكن لاحقاً)
+
+الـ API والأمان
+☐ Personal Access Token تم إنشاؤه وحفظه
+☐ Base ID تم حفظه
+☐ اختبار API ناجح
+☐ Backup يومي مجدول
+
+البيانات الأولية
+☐ 7 Service Types مضافة
+☐ 15+ Supplier
+☐ أنت كـ Team Member
+☐ (اختياري) 5 عملاء تجريبيين للاختبار
+
+
+الخاتمة
+هذا الدليل قدم لك كل ما تحتاجه لبناء قاعدة بيانات Airtable احترافية لنظام كونسيرج قطر.
+
+الخطوات التالية
+اتبع الدليل خطوة بخطوة (4-6 ساعات عمل)
+اختبر كل علاقة بين الجداول
+احصل على Personal Access Token و Base ID
+انتقل للوثيقة التالية: دليل Make.com Scenario
+اربط Airtable مع Make.com لبدء التشغيل
+
+نصائح ختامية
+لا تتعجل: إعداد قاعدة بيانات سليمة يوفر شهور من المشاكل
+اختبر باستمرار: بعد كل جدول، أدخل بيانات تجريبية تأكد من صحة الإعدادات
+وثّق التغييرات: احتفظ بسجل بأي تعديل تعمله، خصوصاً الـ Formulas
+تواصل مع المجتمع: Airtable Community Forum مصدر ممتاز للمساعدة
+ابدأ بالأساسي: لا تضيف حقول لن تستخدمها فعلياً، يمكن دائماً الإضافة لاحقاً
+
+بالتوفيق يا أحمد، والله الموفق.
+
+نهاية الوثيقة
+الإصدار 1.0 | مايو 2026

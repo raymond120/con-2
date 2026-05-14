@@ -1,0 +1,934 @@
+// Qatar Concierge — Prisma schema
+// See docs/DATABASE.md for the full data model rationale.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgcrypto, citext]
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Enums
+// ─────────────────────────────────────────────────────────────────────
+
+enum OperatorRole {
+  ADMIN
+  MANAGER
+  OPERATOR
+  SUPPLIER_COORDINATOR
+  READ_ONLY
+}
+
+enum OperatorStatus {
+  ACTIVE
+  SUSPENDED
+  INVITED
+}
+
+enum Language {
+  ar
+  en
+  mixed
+}
+
+enum VipLevel {
+  REGULAR
+  SILVER
+  GOLD
+  PLATINUM
+}
+
+enum CustomerStatus {
+  ACTIVE
+  INACTIVE
+  REVIEW
+  BLOCKED
+}
+
+enum ConversationStatus {
+  ACTIVE_AI
+  PENDING_HUMAN
+  HUMAN_TAKEOVER
+  RESOLVED
+  ARCHIVED
+}
+
+enum MessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessageSender {
+  CUSTOMER
+  AI
+  OPERATOR
+  SYSTEM
+}
+
+enum MessageKind {
+  TEXT
+  IMAGE
+  AUDIO
+  DOCUMENT
+  LOCATION
+  TEMPLATE
+  STICKER
+  REACTION
+  SYSTEM_NOTICE
+}
+
+enum TicketStatus {
+  DRAFT
+  INFO_GATHERING
+  READY_TO_DISPATCH
+  QUOTED
+  AWAITING_PAYMENT
+  PAID
+  DISPATCHED_TO_SUPPLIER
+  IN_PROGRESS
+  AWAITING_CONFIRMATION
+  COMPLETED
+  CANCELLED
+  FAILED
+  BLOCKED
+  ESCALATED
+  REFUNDED
+}
+
+enum TicketPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+  EMERGENCY
+}
+
+enum TicketEventKind {
+  STATE_CHANGE
+  NOTE
+  ATTACHMENT_ADDED
+  SUPPLIER_DISPATCHED
+  SUPPLIER_RESPONSE
+  CUSTOMER_UPDATE
+  AI_EXTRACTION
+  AI_ESCALATION
+  ASSIGNMENT_CHANGE
+  PRIORITY_CHANGE
+  DUE_DATE_CHANGE
+  TRANSACTION
+}
+
+enum SupplierStatus {
+  ACTIVE
+  PAUSED
+  ON_HOLD
+  TERMINATED
+}
+
+enum SupplierAssignmentStatus {
+  INVITED
+  RESPONDED
+  ACCEPTED
+  CONFIRMED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum TransactionKind {
+  CLIENT_CHARGE
+  SUPPLIER_PAYOUT
+  COMMISSION
+  REFUND
+  ADJUSTMENT
+}
+
+enum TransactionStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  CANCELLED
+}
+
+enum AiCallKind {
+  ROUTER
+  SERVICE
+  SUMMARIZER
+  SAFETY
+  EXTRACTION_REPAIR
+}
+
+enum AiOutcome {
+  OK
+  RETRY_PARSE
+  FAILED_PARSE
+  REFUSED
+  TIMEOUT
+  UPSTREAM_ERROR
+  ESCALATED
+  FALLBACK
+}
+
+enum NotificationKind {
+  TICKET_ASSIGNED
+  TICKET_OVERDUE
+  ESCALATION
+  TAKEOVER_REQUESTED
+  NEW_MESSAGE
+  SUPPLIER_RESPONSE
+  TRANSACTION
+  SYSTEM
+}
+
+enum AuditAction {
+  LOGIN
+  LOGOUT
+  ROLE_CHANGE
+  PASSWORD_RESET
+  TWO_FA_ENABLED
+  TAKEOVER
+  RELEASE
+  TICKET_TRANSITION
+  TICKET_OVERRIDE
+  TICKET_DELETE
+  SUPPLIER_CREATE
+  SUPPLIER_UPDATE
+  SUPPLIER_DELETE
+  CUSTOMER_VIP_CHANGE
+  CUSTOMER_DELETE
+  TRANSACTION_CREATE
+  TRANSACTION_REFUND
+  PROMPT_VERSION_ACTIVATE
+  EXPORT
+  CONFIG_CHANGE
+  // Phase 1 additions:
+  LOGIN_FAILED
+  LOGIN_LOCKED
+  SUPPLIER_LOGIN
+  CUSTOMER_LOGIN
+  SUPPLIER_QUOTE
+  SUPPLIER_ACCEPT
+  SUPPLIER_REJECT
+  PAYMENT_INITIATED
+  PAYMENT_SUCCEEDED
+  PAYMENT_FAILED
+  PAYMENT_REFUNDED
+  UNAUTHORIZED_ACCESS
+}
+
+enum SupplierUserStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+}
+
+enum CustomerAuthStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Tenancy
+// ─────────────────────────────────────────────────────────────────────
+
+model Tenant {
+  id          String   @id @default(cuid())
+  slug        String   @unique
+  name        String
+  brandName   String
+  brandLocale Language @default(ar)
+  whatsappPhoneNumberId String?
+  config      Json     @default("{}")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  operators   Operator[]
+  customers   Customer[]
+  suppliers   Supplier[]
+  serviceTypes ServiceType[]
+  conversations Conversation[]
+  tickets     Ticket[]
+  promptVersions AiPromptVersion[]
+
+  @@map("tenants")
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Operators
+// ─────────────────────────────────────────────────────────────────────
+
+model Operator {
+  id            String         @id @default(cuid())
+  tenantId      String
+  tenant        Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  email         String         @db.Citext
+  passwordHash  String
+  fullName      String
+  role          OperatorRole   @default(OPERATOR)
+  status        OperatorStatus @default(INVITED)
+  twoFaSecret   String?        // encrypted at rest
+  twoFaEnabled  Boolean        @default(false)
+  language      Language       @default(en)
+  phoneE164     String?        // WhatsApp number for operator notifications
+  avatarUrl     String?
+  lastLoginAt   DateTime?
+  lastSeenAt    DateTime?
+  deletedAt     DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  sessions             OperatorSession[]
+  assignedTickets      Ticket[]            @relation("AssignedOperator")
+  conversations        Conversation[]      @relation("CurrentOperator")
+  ticketEvents         TicketEvent[]
+  notifications        Notification[]
+  auditLogs            AuditLog[]
+  sentMessages         Message[]           @relation("OperatorSender")
+  passwordResets       PasswordReset[]
+  sentInvites          OperatorInvite[]    @relation("InvitedByOperator")
+  authoredNotes        CustomerNote[]      @relation("NoteAuthor")
+
+  @@unique([tenantId, email])
+  @@index([tenantId, role, status])
+  @@map("operators")
+}
+
+model OperatorSession {
+  id            String   @id @default(cuid())
+  operatorId    String
+  operator      Operator @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  refreshHash   String
+  userAgent     String?
+  ip            String?
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  createdAt     DateTime @default(now())
+
+  @@index([operatorId, expiresAt])
+  @@map("operator_sessions")
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Service catalog
+// ─────────────────────────────────────────────────────────────────────
+
+model ServiceType {
+  id              String   @id @default(cuid())
+  tenantId        String
+  tenant          Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code            String   // restaurant, hotel, ..., real_estate (see AI_ARCHITECTURE.md)
+  nameAr          String
+  nameEn          String
+  category        String   // booking | mobility | wellness | events | travel | property | gov | shopping | other
+  icon            String?
+  color           String?  // hex for kanban / chips
+  active          Boolean  @default(true)
+  launchWave      Int      @default(1) // 1..4 per launch roadmap
+  pricingRules    Json     // { client_fee_qar: ..., supplier_commission: ..., margin_target: ... }
+  fieldSchema     Json     // canonical fields the AI extracts (used by validators)
+  defaultSlaMinutes Int    @default(120)
+  vipBoostMinutes Int      @default(30) // shorter SLA for Gold/Platinum
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  tickets         Ticket[]
+  suppliers       Supplier[] @relation("SupplierServices")
+
+  @@unique([tenantId, code])
+  @@index([tenantId, active])
+  @@map("service_types")
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Customers
+// ─────────────────────────────────────────────────────────────────────
+
+model Customer {
+  id                   String         @id @default(cuid())
+  tenantId             String
+  tenant               Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  phoneE164            String
+  fullName             String?
+  preferredName        String?
+  email                String?        @db.Citext
+  language             Language       @default(ar)
+  vipLevel             VipLevel       @default(REGULAR)
+  status               CustomerStatus @default(ACTIVE)
+  // Free-form encrypted at app layer (AES-GCM):
+  notes                String?        @db.Text
+  dietaryRestrictionsEnc String?      @db.Text
+  // Aggregated metrics (denormalised, refreshed by triggers/jobs):
+  totalTickets         Int            @default(0)
+  completedTickets     Int            @default(0)
+  totalRevenueQar      Decimal        @default(0) @db.Decimal(14, 2)
+  lastOrderAt          DateTime?
+  firstSeenAt          DateTime       @default(now())
+  // Optional structured profile:
+  preferences          Json           @default("{}") // { favoriteRestaurants, preferredDrivers, allergies, etc. }
+  birthday             DateTime?
+  nationality          String?
+  city                 String?        @default("Doha")
+  deletedAt            DateTime?
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  conversations        Conversation[]
+  tickets              Ticket[]
+  transactions         Transaction[]
+  customerNotes        CustomerNote[]      @relation("CustomerNotes")
+  auth                 CustomerAuth?
+  paymentSessions      PaymentSession[]
+
+  @@unique([tenantId, phoneE164])
+  @@index([tenantId, vipLevel])
+  @@index([tenantId, lastOrderAt])
+  @@map("customers")
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Conversations & Messages
+// ─────────────────────────────────────────────────────────────────────
+
+model Conversation {
+  id                  String             @id @default(cuid())
+  tenantId            String
+  tenant              Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customerId          String
+  customer            Customer           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  status              ConversationStatus @default(ACTIVE_AI)
+  language            Language           @default(ar)
+  currentOperatorId   String?
+  currentOperator     Operator?          @relation("CurrentOperator", fields: [currentOperatorId], references: [id])
+  // Monotonic counter incremented on every takeover/release. Workers compare
+  // against the value captured when their job was enqueued and abort if it changed.
+  takeoverToken       Int                @default(0)
+  aiSummary           String?            @db.Text
+  aiSummaryUpdatedAt  DateTime?
+  lastInboundAt       DateTime?
+  lastOutboundAt      DateTime?
+  lastMessageAt       DateTime?
+  unreadCount         Int                @default(0)
+  pinned              Boolean            @default(false)
+  injectionFlagged    Boolean            @default(false)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  messages            Message[]
+  tickets             Ticket[]
+  aiLogs              AiLog[]
+
+  @@index([tenantId, status, lastMessageAt])
+  @@index([customerId, status])
+  @@map("conversations")
+}
+
+model Message {
+  id                String           @id @default(cuid())
+  conversationId    String
+  conversation      Conversation     @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  direction         MessageDirection
+  sender            MessageSender
+  operatorId        String?
+  operatorSender    Operator?        @relation("OperatorSender", fields: [operatorId], references: [id])
+  kind              MessageKind      @default(TEXT)
+  text              String?          @db.Text
+  language          Language?
+  // Provider data:
+  providerMessageId String?          @unique
+  providerStatus    String?          // sent | delivered | read | failed
+  providerRaw       Json?            // original payload for forensic value
+  // Linked AI log if this outbound message came from an AI turn:
+  aiLogId           String?
+  aiLog             AiLog?           @relation(fields: [aiLogId], references: [id])
+  // Linked attachments:
+  attachments       Attachment[]
+  metadata          Json?            // typing simulated, jitter applied, etc.
+  createdAt         DateTime         @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([sender, createdAt])
+  @@map("messages")
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Tickets
+// ─────────────────────────────────────────────────────────────────────
+
+model Ticket {
+  id                   String         @id @default(cuid())
+  reference            String         @unique // e.g. TCK-20260513-0001
+  tenantId             String
+  tenant               Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  customerId           String
+  customer             Customer       @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  conversationId       String?
+  conversation         Conversation?  @relation(fields: [conversationId], references: [id])
+  serviceTypeId        String
+  serviceType          ServiceType    @relation(fields: [serviceTypeId], references: [id])
+  status               TicketStatus   @default(DRAFT)
+  priority             TicketPriority @default(NORMAL)
+  title                String
+  summaryAr            String?        @db.Text
+  summaryEn            String?        @db.Text
+  extractedData        Json           @default("{}") // service-specific structured data
+  missingFields        String[]       @default([])
+  aiConfidence         Float?
+  aiNote               String?        @db.Text
+  // Assignment:
+  assignedOperatorId   String?
+  assignedOperator     Operator?      @relation("AssignedOperator", fields: [assignedOperatorId], references: [id])
+  // SLA timestamps:
+  responseSlaAt        DateTime?
+  fulfilmentSlaAt      DateTime?
+  slaBreachedAt        DateTime?
+  // Lifecycle:
+  dispatchedAt         DateTime?
+  inProgressAt         DateTime?
+  completedAt          DateTime?
+  cancelledAt          DateTime?
+  // Financials (snapshot — full breakdown lives in transactions):
+  estimatedValueQar    Decimal?       @default(0) @db.Decimal(14, 2)
+  finalValueQar        Decimal?       @default(0) @db.Decimal(14, 2)
+  marginQar            Decimal?       @default(0) @db.Decimal(14, 2)
+  // Misc:
+  pinned               Boolean        @default(false)
+  metadata             Json           @default("{}")
+  createdAt            DateTime       @default(now())
+  updatedAt            DateTime       @updatedAt
+
+  events               TicketEvent[]
+  supplierAssignments  SupplierAssignment[]
+  attachments          Attachment[]
+  transactions         Transaction[]
+  paymentSessions      PaymentSession[]
+
+  @@index([tenantId, status, priority, createdAt])
+  @@index([assignedOperatorId, status])
+  @@index([customerId, createdAt])
+  @@index([serviceTypeId, status])
+  @@map("tickets")
+}
+
+model TicketEvent {
+  id          String           @id @default(cuid())
+  ticketId    String
+  ticket      Ticket           @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  kind        TicketEventKind
+  fromStatus  TicketStatus?
+  toStatus    TicketStatus?
+  actorId     String?          // operator id, or null if system/AI
+  actor       Operator?        @relation(fields: [actorId], references: [id])
+  message     String?          @db.Text
+  payload     Json?
+  createdAt   DateTime         @default(now())
+
+  @@index([ticketId, createdAt])
+  @@map("ticket_events")
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Suppliers
+// ─────────────────────────────────────────────────────────────────────
+
+model Supplier {
+  id                String         @id @default(cuid())
+  tenantId          String
+  tenant            Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name              String
+  legalName         String?
+  contactName       String?
+  contactPhoneE164  String?
+  contactEmail      String?        @db.Citext
+  whatsappPhoneE164 String?
+  status            SupplierStatus @default(ACTIVE)
+  rating            Float          @default(0)   // 0..5 rolling
+  reliabilityScore  Float          @default(0)   // 0..1 internal score
+  defaultCommissionPct Decimal     @default(0) @db.Decimal(5, 2) // 0..100
+  notes             String?        @db.Text
+  customerVisible   Boolean        @default(false) // can the AI mention this supplier name?
+  metadata          Json           @default("{}")
+  deletedAt         DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  serviceTypes      ServiceType[] @relation("SupplierServices")
+  assignments       SupplierAssignment[]
+  users             SupplierUser[]
+
+  @@index([tenantId, status])
+  @@map("suppliers")
+}
+
+model SupplierAssignment {
+  id              String                   @id @default(cuid())
+  ticketId        String
+  ticket          Ticket                   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  supplierId      String
+  supplier        Supplier                 @relation(fields: [supplierId], references: [id])
+  status          SupplierAssignmentStatus @default(INVITED)
+  quotedPriceQar  Decimal?                 @db.Decimal(14, 2)
+  finalPriceQar   Decimal?                 @db.Decimal(14, 2)
+  responseTimeMs  Int?
+  notes           String?                  @db.Text
+  invitedAt       DateTime                 @default(now())
+  respondedAt     DateTime?
+  confirmedAt     DateTime?
+  completedAt     DateTime?
+
+  @@index([ticketId, status])
+  @@index([supplierId, status])
+  @@map("supplier_assignments")
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Transactions
+// ─────────────────────────────────────────────────────────────────────
+
+model Transaction {
+  id            String            @id @default(cuid())
+  tenantId      String
+  ticketId      String?
+  ticket        Ticket?           @relation(fields: [ticketId], references: [id])
+  customerId    String?
+  customer      Customer?         @relation(fields: [customerId], references: [id])
+  supplierId    String?
+  kind          TransactionKind
+  status        TransactionStatus @default(PENDING)
+  amountQar     Decimal           @db.Decimal(14, 2)
+  currency      String            @default("QAR")
+  externalRef   String?           // payment provider id, bank ref, etc.
+  description   String?
+  metadata      Json              @default("{}")
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  processedAt   DateTime?
+
+  @@index([tenantId, status, createdAt])
+  @@index([customerId, kind, status])
+  @@map("transactions")
+}
+
+/// Provider-agnostic checkout session — one row per "click pay" event.
+/// Decoupled from `Transaction` (which is the immutable ledger) so that
+/// retries / failed attempts don't pollute the canonical accounting view.
+model PaymentSession {
+  id            String   @id @default(cuid())
+  tenantId      String
+  ticketId      String
+  ticket        Ticket   @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  customerId    String
+  customer      Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  provider      String   // "stripe" | "skipcash" | "mock"
+  providerRef   String?  // checkout session id from the provider
+  amountQar     Decimal  @db.Decimal(14, 2)
+  currency      String   @default("QAR")
+  status        String   @default("PENDING") // PENDING | SUCCEEDED | FAILED | CANCELLED
+  redirectUrl   String?  @db.Text
+  metadata      Json     @default("{}")
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  completedAt   DateTime?
+
+  @@index([tenantId, status])
+  @@index([ticketId])
+  @@index([provider, providerRef])
+  @@map("payment_sessions")
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// AI Logs & Prompt Versions
+// ─────────────────────────────────────────────────────────────────────
+
+model AiPromptVersion {
+  id            String   @id @default(cuid())
+  tenantId      String
+  tenant        Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  code          String   // master, router, service.luxury_car_rental, summarizer, safety
+  version       String   // semver
+  body          String   @db.Text
+  active        Boolean  @default(false)
+  rolloutPct    Int      @default(100) // for A/B; ignored if active=false
+  notes         String?
+  createdAt     DateTime @default(now())
+  activatedAt   DateTime?
+
+  @@unique([tenantId, code, version])
+  @@index([tenantId, code, active])
+  @@map("ai_prompt_versions")
+}
+
+model AiLog {
+  id              String     @id @default(cuid())
+  tenantId        String
+  conversationId  String?
+  conversation    Conversation? @relation(fields: [conversationId], references: [id])
+  ticketId        String?
+  customerId      String?
+  kind            AiCallKind
+  model           String
+  promptCode      String     // master | router | service.<code> | summarizer
+  promptVersion   String
+  // Inputs:
+  inputMessages   Json       // exact messages array sent to the model
+  inputTokens     Int        @default(0)
+  // Outputs:
+  outputRaw       String     @db.Text
+  outputJson      Json?      // parsed JSON if valid
+  outputTokens    Int        @default(0)
+  // Behavior:
+  outcome         AiOutcome
+  fallbackUsed    Boolean    @default(false)
+  injectionFlagged Boolean   @default(false)
+  confidence      Float?
+  finalConfidence Float?     // post-orchestrator adjustment
+  latencyMs       Int        @default(0)
+  costUsd         Decimal?   @db.Decimal(10, 6)
+  errorMessage    String?    @db.Text
+  // Cross-link:
+  messages        Message[]
+  createdAt       DateTime   @default(now())
+
+  @@index([conversationId, createdAt])
+  @@index([tenantId, kind, createdAt])
+  @@index([outcome, createdAt])
+  @@map("ai_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Attachments
+// ─────────────────────────────────────────────────────────────────────
+
+model Attachment {
+  id          String   @id @default(cuid())
+  tenantId    String
+  s3Key       String   // path in MinIO/S3
+  mimeType    String
+  sizeBytes   Int
+  filename    String?
+  sha256      String?
+  // Ownership: at most one of these (an attachment is owned by one entity).
+  messageId   String?
+  message     Message? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  ticketId    String?
+  ticket      Ticket?  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  metadata    Json     @default("{}")
+  createdAt   DateTime @default(now())
+
+  @@index([ticketId])
+  @@index([messageId])
+  @@map("attachments")
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Notifications & Audit
+// ─────────────────────────────────────────────────────────────────────
+
+model Notification {
+  id          String           @id @default(cuid())
+  operatorId  String
+  operator    Operator         @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  kind        NotificationKind
+  title       String
+  body        String?          @db.Text
+  link        String?
+  readAt      DateTime?
+  payload     Json?
+  createdAt   DateTime         @default(now())
+
+  @@index([operatorId, readAt])
+  @@map("notifications")
+}
+
+model MessageTemplate {
+  id          String   @id @default(cuid())
+  tenantId    String
+  code        String
+  nameEn      String
+  nameAr      String
+  bodyEn      String   @db.Text
+  bodyAr      String   @db.Text
+  variables   String[] @default([])
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, code])
+  @@index([tenantId, active])
+  @@map("message_templates")
+}
+
+model CustomerNote {
+  id         String   @id @default(cuid())
+  customerId String
+  customer   Customer @relation("CustomerNotes", fields: [customerId], references: [id], onDelete: Cascade)
+  authorId   String
+  author     Operator @relation("NoteAuthor", fields: [authorId], references: [id])
+  body       String   @db.Text
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([customerId, createdAt])
+  @@map("customer_notes")
+}
+
+model PasswordReset {
+  id          String    @id @default(cuid())
+  operatorId  String
+  operator    Operator  @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  usedAt      DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([operatorId])
+  @@map("password_resets")
+}
+
+model OperatorInvite {
+  id          String       @id @default(cuid())
+  tenantId    String
+  email       String       @db.Citext
+  role        OperatorRole @default(OPERATOR)
+  phoneE164   String?      // WhatsApp number to deliver the invite link to
+  tokenHash   String       @unique
+  invitedById String
+  invitedBy   Operator     @relation("InvitedByOperator", fields: [invitedById], references: [id])
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime     @default(now())
+
+  @@index([tenantId, email])
+  @@map("operator_invites")
+}
+
+model AuditLog {
+  id            String      @id @default(cuid())
+  tenantId      String
+  actorId       String?     // operator id (null if system)
+  actor         Operator?   @relation(fields: [actorId], references: [id])
+  actorRole     OperatorRole?
+  action        AuditAction
+  subjectType   String      // e.g. ticket | conversation | operator | supplier
+  subjectId     String?
+  before        Json?
+  after         Json?
+  reason        String?     @db.Text
+  ip            String?
+  userAgent     String?
+  prevHash      String?
+  rowHash       String?     // sha256(prevHash + canonical(this row))
+  createdAt     DateTime    @default(now())
+
+  @@index([tenantId, createdAt])
+  @@index([subjectType, subjectId])
+  @@map("audit_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Supplier portal auth — Phase 1
+// Suppliers log in with email magic-links (no password). One supplier
+// company can have multiple SupplierUser rows (e.g. owner + dispatcher).
+// ─────────────────────────────────────────────────────────────────────
+
+model SupplierUser {
+  id          String             @id @default(cuid())
+  tenantId    String
+  supplierId  String
+  supplier    Supplier           @relation(fields: [supplierId], references: [id], onDelete: Cascade)
+  email       String             @db.Citext
+  fullName    String?
+  phoneE164   String?
+  status      SupplierUserStatus @default(INVITED)
+  language    Language           @default(en)
+  lastLoginAt DateTime?
+  lastSeenAt  DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  magicLinks  SupplierMagicLink[]
+
+  @@unique([tenantId, email])
+  @@index([supplierId, status])
+  @@map("supplier_users")
+}
+
+model SupplierMagicLink {
+  id              String       @id @default(cuid())
+  supplierUserId  String
+  supplierUser    SupplierUser @relation(fields: [supplierUserId], references: [id], onDelete: Cascade)
+  tokenHash       String       @unique
+  expiresAt       DateTime
+  usedAt          DateTime?
+  ip              String?
+  userAgent       String?
+  createdAt       DateTime     @default(now())
+
+  @@index([supplierUserId, expiresAt])
+  @@map("supplier_magic_links")
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Customer portal auth — Phase 1
+// Customers log in with phone magic-codes (delivered via WhatsApp).
+// One Customer row maps to at most one CustomerAuth row.
+// ─────────────────────────────────────────────────────────────────────
+
+model CustomerAuth {
+  id          String             @id @default(cuid())
+  customerId  String             @unique
+  customer    Customer           @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  status      CustomerAuthStatus @default(ACTIVE)
+  lastLoginAt DateTime?
+  lastSeenAt  DateTime?
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+
+  magicLinks  CustomerMagicLink[]
+
+  @@map("customer_auths")
+}
+
+model CustomerMagicLink {
+  id              String       @id @default(cuid())
+  customerAuthId  String
+  customerAuth    CustomerAuth @relation(fields: [customerAuthId], references: [id], onDelete: Cascade)
+  // 6-digit OTP code hashed (SHA-256 server side; never stored in plaintext).
+  tokenHash       String       @unique
+  // OTP attempt counter — block after 5 wrong tries.
+  attempts        Int          @default(0)
+  channel         String       @default("whatsapp") // whatsapp | email
+  expiresAt       DateTime
+  usedAt          DateTime?
+  ip              String?
+  userAgent       String?
+  createdAt       DateTime     @default(now())
+
+  @@index([customerAuthId, expiresAt])
+  @@map("customer_magic_links")
+}
+
+// ─────────────────────────────────────────────────────────────────────
+// Login attempts — operator brute-force lockout (Phase 1)
+// Stores failed login attempts in a sliding window (15 min by default).
+// ─────────────────────────────────────────────────────────────────────
+
+model LoginAttempt {
+  id          String   @id @default(cuid())
+  tenantId    String?
+  email       String   @db.Citext
+  ip          String?
+  userAgent   String?
+  succeeded   Boolean  @default(false)
+  reason      String?  // bad_password | account_locked | mfa_required | rate_limited
+  createdAt   DateTime @default(now())
+
+  @@index([email, createdAt])
+  @@index([ip, createdAt])
+  @@map("login_attempts")
+}

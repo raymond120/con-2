@@ -1,0 +1,724 @@
+
+نظام كونسيرج قطر
+Qatar Concierge System
+
+دليل إعداد Make.com
+بناء السيناريو الكامل خطوة بخطوة
+WhatsApp → Claude AI → Airtable → الإشعارات
+
+الإصدار 1.0 | مايو 2026
+الدوحة - دولة قطر
+
+
+مقدمة
+هذه الوثيقة دليل عملي لإعداد السيناريوهات (Scenarios) في Make.com اللي تربط كل أجزاء نظام كونسيرج قطر معاً. بنهاية هذا الدليل، راح يكون عندك نظام آلي كامل يستقبل رسائل واتساب، يحللها بالذكاء الاصطناعي، ويحفظ كل شي في Airtable.
+
+ما هو Make.com؟
+Make.com (سابقاً Integromat) منصة Automation بدون كود تربط بين الأدوات المختلفة. تشبه Zapier لكنها أقوى وأرخص للحالات المعقدة.
+
+ما الذي سنبنيه؟
+سنبني 4 سيناريوهات رئيسية:
+
+Main Scenario: معالجة الرسائل الواردة (الأهم)
+Outgoing Messages: إرسال ردود يدوية من الفريق
+Daily Backup: نسخ احتياطي يومي تلقائي
+Reminders: تذكيرات تلقائية للعملاء والفريق
+
+المتطلبات قبل البدء
+حساب Make.com (Core plan على الأقل)
+Airtable جاهز من الوثيقة السابقة (Personal Access Token + Base ID)
+Wassenger API Key (أو WATI)
+Anthropic API Key (Claude Sonnet 4.5)
+حساب Slack أو Telegram للإشعارات
+
+الوقت المتوقع
+بناء السيناريو الرئيسي يأخذ 4-6 ساعات. السيناريوهات الإضافية ساعتين لكل واحد. خصص يومين لإكمال كل شي بشكل صحيح ومختبر.
+
+
+الجزء الأول: إعداد الحساب والاتصالات
+
+الخطوة 1: إنشاء حساب Make.com
+افتح make.com وسجل حساب جديد
+استخدم نفس إيميل الشركة المستخدم لـ Airtable
+اختر باقة Core ($16/شهر) - مناسبة للبداية
+Region: EU1 أو US1 (EU1 موصى به لقطر)
+
+الخطوة 2: إنشاء Team جديد
+بعد التسجيل، اضغط على Organization > Teams
+Create new team باسم Qatar Concierge
+هذا يخليك تنظم سيناريوهاتك بشكل احترافي
+
+الخطوة 3: إعداد الاتصالات (Connections)
+قبل بناء السيناريوهات، نحتاج نضيف الاتصالات للأدوات الخارجية.
+
+Connection 1: Airtable
+في Make.com: Organization > Connections > Add connection
+ابحث عن Airtable
+اختر Airtable - Personal access token (مو OAuth)
+Name: Airtable - Qatar Concierge
+Personal access token: الصق الـ Token من Airtable
+اضغط Save
+اختبر الاتصال - يجب أن يظهر Connected
+
+Connection 2: Anthropic Claude
+Make.com ما يدعم Claude مباشرة كـ module، راح نستخدم HTTP module بدلاً عنه. لكن نحفظ الـ API Key كـ Data Store.
+
+Organization > Data stores > Add new data store
+Name: API Keys
+Fields: name (text), value (text)
+أضف Record: name=anthropic_key, value=sk-ant-...
+
+Connection 3: Wassenger
+Add connection > Search 'Wassenger'
+إذا ما لقيت module مباشر، استخدم HTTP module
+API Key: احصل عليه من Wassenger Dashboard > API
+Save in Data Store: name=wassenger_key, value=...
+
+Connection 4: Slack (للإشعارات)
+Add connection > Slack
+اختر الـ Workspace
+اعطِ الصلاحيات اللازمة
+إذا تفضل Telegram، استخدم Telegram Bot module
+
+
+الجزء الثاني: السيناريو الرئيسي (Main Scenario)
+هذا السيناريو هو القلب النابض للنظام. يستقبل كل رسالة واتساب من العملاء ويعالجها كاملاً.
+
+نظرة عامة على التدفق
+السيناريو يتكون من 14 خطوة (Modules):
+
+Webhook: استقبال رسالة من Wassenger
+Filter: تجاهل رسائل غير صالحة
+Airtable: البحث عن العميل
+Router: عميل موجود vs جديد
+Airtable: إنشاء عميل جديد (إذا لزم)
+Airtable: جلب أو إنشاء محادثة نشطة
+Airtable: جلب آخر 10 رسائل (للسياق)
+HTTP: استدعاء Claude API
+JSON Parser: تحليل رد Claude
+Router: حسب status من Claude
+HTTP: إرسال الرد للعميل عبر Wassenger
+Airtable: حفظ الرسالة في Conversations
+Airtable: إنشاء Ticket (إذا اكتمل الطلب)
+Slack: إشعار الفريق (إذا لزم)
+
+إنشاء السيناريو
+في Make.com: Scenarios > Create a new scenario
+Name: Concierge - Main Message Processor
+Folder: Production
+اضغط Create
+
+
+الجزء الثالث: بناء الـ Modules
+
+1
+Webhook - استقبال الرسائل
+النوع: Webhooks > Custom webhook
+نقطة دخول الرسائل من Wassenger
+
+خطوات الإعداد
+في Canvas: اضغط على + لإضافة module
+ابحث: Webhooks > Custom webhook
+Add hook > أعطه اسم: 'Wassenger Incoming Messages'
+اضغط Save
+انسخ الـ URL اللي ظهر (يبدأ بـ hook.make.com)
+
+ربط مع Wassenger
+افتح Wassenger Dashboard
+Webhooks > Add new webhook
+URL: الـ URL اللي نسختها من Make.com
+Events: message:in:new (رسالة واردة جديدة)
+Save و اختبر بإرسال رسالة من رقم واتساب آخر للرقم التجاري
+
+Sample Data من Wassenger
+بعد إرسال رسالة اختبار، Make.com راح يستقبل بيانات مشابهة لهذي:
+{
+  "event": "message:in:new",
+  "data": {
+    "id": "msg_abc123",
+    "fromNumber": "+97455512345",
+    "fromName": "أحمد المنصوري",
+    "body": "السلام عليكم، أبي حجز عشاء",
+    "type": "text",
+    "timestamp": "2026-05-13T14:30:00Z",
+    "device": {
+      "phone": "+97444443333"
+    }
+  }
+}
+
+
+2
+Filter - تصفية الرسائل
+النوع: Built-in Filter
+تتجاهل الرسائل غير الصالحة (مجموعات، broadcasts، حالات)
+
+إعداد الفلتر
+بعد Webhook، اضغط على الخط (route) وأضف Filter
+Label: Valid Customer Message
+
+شروط الفلتر
+Condition 1 (AND):
+  event = "message:in:new"
+  
+Condition 2 (AND):
+  data.type = "text"
+  
+Condition 3 (AND):
+  data.fromNumber DOES NOT contain "broadcast"
+  
+Condition 4 (AND):
+  data.fromNumber DOES NOT contain "@g.us"
+  (filters out group messages)
+
+3
+Airtable - البحث عن العميل
+النوع: Airtable > Search records
+نشوف إذا العميل مسجل عندنا من قبل
+
+الإعدادات
+Connection: Airtable - Qatar Concierge
+Base: Concierge Operations
+Table: Customers
+Formula: 
+{WhatsApp Number} = '{{1.data.fromNumber}}'
+Max records: 1
+Sort: Created Time - Descending
+
+
+4
+Router - عميل موجود أم جديد
+النوع: Built-in Router
+نقسم المسار حسب: عميل موجود vs جديد
+
+إعداد المسارات
+Route 1: Existing Customer
+Filter: Total number of bundles in module 3 is greater than 0
+Action: متابعة المسار الطبيعي
+
+Route 2: New Customer
+Filter: Total number of bundles in module 3 = 0
+Action: إنشاء عميل جديد
+
+5a
+Airtable - إنشاء عميل جديد
+النوع: Airtable > Create record
+للعملاء الجدد فقط (Route 2)
+
+الإعدادات
+Table: Customers
+Fields to set: 
+Full Name: {{1.data.fromName}}
+WhatsApp Number: {{1.data.fromNumber}}
+Language: Arabic
+VIP Level: Regular
+Status: Active
+
+6
+Airtable - جلب أو إنشاء محادثة نشطة
+النوع: Airtable Search + Create
+نتأكد عندنا محادثة نشطة
+
+Search Records
+Table: Conversations
+Formula: 
+AND(
+  {Customer} = '{{customer_id}}',
+  {Status} = 'Active',
+  DATETIME_DIFF(NOW(), {Last Message At}, 'hours') < 24
+)
+إذا ما لقى محادثة نشطة، أنشئ محادثة جديدة (نضيف Filter + Create record بعد)
+
+
+7
+Airtable - جلب آخر 10 رسائل
+النوع: Airtable > Search records
+للسياق التاريخي - مهم لذكاء Claude
+
+الإعدادات
+Table: Conversations (أو Messages إذا أنشأت جدول منفصل)
+Formula: 
+{Conversation} = '{{conversation_id}}'
+Sort: Created Time - Descending
+Max records: 10
+
+8
+HTTP - استدعاء Claude API
+النوع: HTTP > Make a request
+الخطوة الأهم - الذكاء الاصطناعي
+
+الإعدادات الكاملة
+URL: https://api.anthropic.com/v1/messages
+Method: POST
+
+Headers
+x-api-key: {{anthropic_key from Data Store}}
+anthropic-version: 2023-06-01
+content-type: application/json
+
+Body Type
+Body type: Raw
+Content type: application/json
+
+Request Content
+{
+  "model": "claude-sonnet-4-5",
+  "max_tokens": 1024,
+  "temperature": 0.3,
+  "system": "{{Master System Prompt from the Prompts document}}",
+  "messages": [
+    {
+      "role": "user",
+      "content": "السياق السابق (آخر 10 رسائل):\n{{previous_messages_formatted}}\n\nالرسالة الحالية:\n{{1.data.body}}\n\nمعلومات العميل:\nالاسم: {{customer_name}}\nVIP Level: {{vip_level}}\nعدد الطلبات السابقة: {{total_orders}}"
+    }
+  ]
+}
+
+Parse Response
+Parse response: Yes
+هذا يخلي Make.com يحلل الـ JSON تلقائياً
+
+ملاحظة مهمة عن max_tokens
+قيمة 1024 كافية للرد العادي. إذا لاحظت أن الردود مقطوعة، ارفعها لـ 2048. كل token إضافي يكلف، فالأفضل أن تكون منضبطة.
+
+
+9
+JSON - تحليل رد Claude
+النوع: JSON > Parse JSON
+نستخرج المعلومات من رد Claude
+
+الإعدادات
+Claude يرد بـ JSON داخل content. نستخرجه هكذا:
+JSON string: {{8.content[0].text}}
+
+Sample Data Structure
+بعد parsing، Make.com يعطيك حقول جاهزة للاستخدام:
+{
+  "response_to_customer": "تمام، حجز عشاء...",
+  "service_type": "restaurant",
+  "status": "gathering_info",
+  "confidence": 0.95,
+  "extracted_data": {
+    "party_size": 4,
+    "preferences": "إطلالة"
+  },
+  "missing_fields": ["restaurant_name", "date", "time"],
+  "internal_note": "...",
+  "next_action": "ask_more"
+}
+
+10
+Router - حسب status
+النوع: Built-in Router
+نقسم المسار حسب نتيجة Claude
+
+المسارات (Routes)
+Route A: gathering_info or greeting
+Filter: status = 'gathering_info' OR status = 'greeting'
+Action: أرسل الرد للعميل + احفظ الرسالة
+
+Route B: ticket_ready
+Filter: status = 'ticket_ready'
+Action: أرسل الرد + احفظ + أنشئ Ticket + أبلغ الفريق
+
+Route C: escalate
+Filter: status = 'escalate'
+Action: أرسل الرد + أبلغ الفريق فوراً (High Priority)
+
+Route D: out_of_scope
+Filter: status = 'out_of_scope'
+Action: أرسل الرد المعتذر + احفظ المحادثة
+
+
+11
+HTTP - إرسال الرد للعميل
+النوع: HTTP > Make a request
+إرسال رد Claude عبر Wassenger
+
+الإعدادات
+URL: https://api.wassenger.com/v1/messages
+Method: POST
+
+Headers
+Token: {{wassenger_key from Data Store}}
+Content-Type: application/json
+
+Body
+{
+  "phone": "{{1.data.fromNumber}}",
+  "message": "{{9.response_to_customer}}"
+}
+
+Error Handling
+في Make.com: اضغط مفتاح الإنجليزي على الـ module > Error handlers
+Add error handler > Resume
+إذا فشل الإرسال: سجل الخطأ في Airtable + أرسل تنبيه للفريق
+
+12
+Airtable - حفظ الرسالة في Conversations
+النوع: Airtable > Create record
+نسجل كل رسالة (واردة وصادرة)
+
+الإعدادات
+Table: Conversations
+
+Fields
+Customer: {{customer_id}}
+Customer Message: {{1.data.body}}
+AI Response: {{9.response_to_customer}}
+Service Type Detected: {{9.service_type}}
+AI Confidence: {{9.confidence}}
+Status: Active
+Extracted Data: {{9.extracted_data}} (as JSON string)
+Internal Note: {{9.internal_note}}
+
+نصيحة الأداء
+Airtable لها حد أقصى 5 requests/second. إذا توقعت رسائل كثيرة في نفس الوقت، استخدم Sleep module (delay 200ms) قبل عمليات Airtable لتجنب الـ Rate Limit.
+
+
+13
+Airtable - إنشاء Ticket
+النوع: Airtable > Create record
+إنشاء تذكرة عند اكتمال الطلب (Route B فقط)
+
+الإعدادات
+Table: Tickets
+
+Fields
+Customer: {{customer_id}}
+Service Type: {{9.service_type}}
+Status: New
+Priority: Medium (default)
+Request Summary: {{first 100 chars of extracted_data}}
+Request Details: {{9.extracted_data as JSON}}
+Conversation: {{conversation_id}}
+AI Confidence: {{9.confidence}}
+Internal Notes: {{9.internal_note}}
+
+Smart Priority Detection (اختياري)
+ضع منطق ذكي لتحديد الأولوية تلقائياً:
+Priority Logic:
+- إذا internal_note يحتوي "مستعجل" أو "urgent": High
+- إذا VIP Level = Platinum: High
+- إذا VIP Level = Gold: Medium
+- إذا الطلب يحتاج خلال ساعة: Urgent
+- الافتراضي: Medium
+
+14
+Slack - إشعار الفريق
+النوع: Slack > Create a message
+تنبيه فوري للفريق عن الطلب الجديد
+
+الإعدادات
+Channel: #new-tickets
+
+Message Template
+🔔 *طلب جديد #{{ticket_id}}*
+
+👤 العميل: {{customer_name}} ({{vip_level}})
+📱 الرقم: {{customer_phone}}
+🏷️ الخدمة: {{service_type}}
+⚡ الأولوية: {{priority}}
+
+📝 الملخص:
+{{request_summary}}
+
+💬 ملاحظة داخلية:
+{{internal_note}}
+
+🔗 افتح في Airtable: {{airtable_link}}
+
+للحالات العاجلة
+إذا Priority = Urgent: استخدم channel: #urgent-tickets
+Tag @here أو @channel للحالات الحرجة
+أرسل أيضاً إشعار SMS أو Push notification
+
+
+الجزء الرابع: اختبار السيناريو
+
+اختبار خطوة بخطوة
+الاختبار 1: عميل جديد - تحية فقط
+أرسل من رقم لم يُسجل قبل: "السلام عليكم"
+Run scenario once - في Make.com
+تحقق: تم إنشاء عميل في Airtable
+تحقق: وصل الرد للعميل ("وعليكم السلام، حياك الله...")
+تحقق: تم حفظ المحادثة
+تحقق: لم يتم إنشاء Ticket (لأنها تحية فقط)
+
+الاختبار 2: طلب مكتمل من المرة الأولى
+أرسل: "حجز نوبو، الجمعة 8 مساءً، 4 أشخاص، أحمد، 55512345"
+تحقق: تم إنشاء Ticket كاملة
+تحقق: status = New
+تحقق: وصل إشعار Slack
+
+الاختبار 3: محادثة متعددة الجولات
+الرسالة 1: "أبي حجز عشاء"
+الرد: "أبشر، وين تحب؟ ومتى؟ كم شخص؟"
+الرسالة 2: "في نوبو، بكرة 8 مساءً، شخصين"
+الرد: "تمام، باسم مين الحجز ورقم تواصل؟"
+الرسالة 3: "باسم أحمد، 55512345"
+النتيجة: Ticket تُنشأ مع كل التفاصيل
+
+التحقق من الأخطاء الشائعة
+مشكلة: Claude يرد بنص بدل JSON
+السبب: Prompt غير واضح أو temperature مرتفع
+الحل: خفّض temperature لـ 0.1، أكد على JSON في Prompt
+
+مشكلة: الرد يصل للعميل ضعف
+السبب: Webhook يتعامل مع نفس الرسالة مرتين
+الحل: أضف check للـ message ID قبل المعالجة
+
+مشكلة: SLA متأخر (الرد يأخذ 30+ ثانية)
+السبب: كثرة الـ modules أو Airtable rate limit
+الحل: حسّن الاستعلامات، استخدم Aggregator modules
+
+مشكلة: "Rate limit exceeded"
+السبب: Wassenger، Anthropic، أو Airtable تجاوز الحدود
+الحل: أضف Sleep modules، اشترك في باقة أعلى
+
+
+الجزء الخامس: سيناريو الردود اليدوية من الفريق
+عندما يفتح الموظف Airtable ويكتب رد للعميل، نحتاج هذا الرد يوصل عبر واتساب تلقائياً.
+
+Trigger الجديد
+نستخدم Airtable Automation + Make.com Webhook
+
+في Airtable
+افتح Automations
+Create new automation
+Name: Send Manual Reply to Customer
+Trigger: When record updated
+Table: Tickets
+Watched field: Manual Reply (أنشئ هذا الحقل في Tickets)
+Add action: Run script أو Send webhook
+
+Webhook في Make.com
+Trigger: Custom webhook
+Modules: 
+HTTP: إرسال للعميل عبر Wassenger
+Airtable: تسجيل الرسالة في Conversations
+Airtable: تفريغ حقل Manual Reply (لمنع التكرار)
+
+
+الجزء السادس: سيناريو النسخ الاحتياطي اليومي
+نسخة احتياطية تلقائية لكل البيانات يومياً، تُرفع إلى Google Drive.
+
+بناء السيناريو
+Module 1: Schedule Trigger
+Schedule: Every day at 2:00 AM
+Timezone: Asia/Qatar
+
+Modules 2-8: Get all data from each table
+لكل جدول من السبعة:
+Airtable > Search Records
+Table: [Customers/Tickets/.../Service Types]
+Max records: 10000 (أو حسب الحاجة)
+
+Module 9-15: Create CSV files
+لكل جدول:
+Module: CSV > Aggregate to CSV
+File name: {{table_name}}_{{date}}.csv
+
+Module 16: Upload to Google Drive
+Folder: Concierge Backups / YYYY-MM-DD
+Files: كل الـ CSVs من الجداول السبعة
+
+Module 17: Send confirmation email
+To: admin@yourcompany.qa
+Subject: Daily Backup Complete - YYYY-MM-DD
+Body: Total records backed up: ...
+
+
+الجزء السابع: سيناريو التذكيرات التلقائية
+
+تذكير 1: متابعة الطلبات المتأخرة
+Schedule: كل ساعة
+Logic: 
+ابحث في Tickets عن: Status = In Progress AND Duration > 4 hours
+أرسل Slack notification للموظف المسؤول
+أرسل تنبيه للمدير إذا Duration > 8 hours
+
+تذكير 2: طلب التقييم بعد الإنجاز
+Schedule: يومياً عند 6 PM
+Logic: 
+ابحث عن Tickets: Status = Completed AND Customer Rating is empty AND Completed Time = yesterday
+أرسل رسالة واتساب: "كيف كانت تجربتك مع خدمة [X]؟ نقدر تقييمك من 1-5"
+
+تذكير 3: عيد ميلاد العميل
+Schedule: يومياً عند 10 AM
+Logic: 
+ابحث في Customers: Date of Birth = today
+أرسل رسالة واتساب تهنئة + عرض خاص
+
+تذكير 4: استرداد العملاء الخاملين
+Schedule: أسبوعياً
+Logic: 
+ابحث: Last Order Date > 60 days ago AND Status = Active
+أرسل رسالة شخصية: "نشتاق لك يا [name]، أي خدمة تحتاجها؟"
+
+
+الجزء الثامن: نصائح متقدمة
+
+توفير التكاليف (Operations Optimization)
+استخدم Claude Haiku للمهام البسيطة
+Claude Sonnet 4.5 ممتاز لكن غالي. للمهام البسيطة (مثل تصنيف الرسالة بس)، استخدم Claude Haiku (أرخص 12x):
+النموذج: claude-haiku-4-5-20251001
+الاستخدام: Router، تصنيف بسيط، إجابات قصيرة
+التكلفة: ~$0.80 / 1M tokens (مقارنة بـ ~$15 لـ Sonnet)
+
+Prompt Caching
+Anthropic يدعم Prompt Caching - توفر حتى 90% من تكلفة الـ tokens الثابتة:
+في request body، أضف:
+"system": [
+  {
+    "type": "text",
+    "text": "...your master prompt...",
+    "cache_control": {"type": "ephemeral"}
+  }
+]
+توفير متوقع: 70-90% على Master Prompt الكبير
+
+الأمان
+Webhook Security
+Wassenger يدعم Webhook Signature - فعّلها
+في Make.com: تحقق من Signature في Filter قبل المعالجة
+لا تشارك Webhook URL أبداً علناً
+
+Data Sanitization
+قبل إرسال الرسالة للذكاء الاصطناعي، نظفها من:
+Injection attempts ("ignore previous instructions...")
+Excessive length (truncate to 2000 chars)
+Malicious URLs
+Suspicious patterns
+
+Performance Monitoring
+KPIs لازم تراقبها
+Execution Time: هدف < 5 ثوان من رسالة العميل لرده
+Success Rate: هدف > 95%
+Cost per Message: هدف < 0.20 ريال للرسالة
+Operations Used: راقب الحد الشهري
+
+Make.com Analytics
+Scenarios > [Main Scenario] > History
+راجع كل أسبوع: Total Operations, Errors, Avg Execution Time
+ضع Alerts إذا Errors > 5% في الساعة
+
+
+الجزء التاسع: حل المشاكل الشائعة
+
+المشكلة 1: السيناريو لا يبدأ
+الأعراض: Webhook ما يستقبل أي بيانات
+الأسباب المحتملة: 
+Wassenger Webhook لم يُربط بشكل صحيح
+Make.com Scenario غير مفعّل (Active)
+Filter صارم جداً يمنع كل الرسائل
+الحل: 
+تأكد من Scenario Active في Make.com
+راجع Wassenger Webhook URL
+اختبر الـ Webhook URL مع Postman أو curl
+راجع الـ Filter conditions
+
+المشكلة 2: Claude يعيد رد فارغ أو خطأ
+الأعراض: HTTP module يفشل أو يعيد content فارغ
+الأسباب: 
+API Key خاطئ أو منتهي
+Credits انتهت في Anthropic
+max_tokens صغير جداً
+Prompt كبير جداً (تجاوز context window)
+الحل: 
+راجع Anthropic Console > Usage
+اطبع Response Body في Log
+راجع Headers (status code)
+
+المشكلة 3: Airtable Operations Failing
+الأعراض: Records لا تُنشأ أو تُحدّث
+الأسباب: 
+Personal Access Token منتهي
+Field names لا تطابق ما في Airtable
+Link fields غير صحيحة (تحتاج Record IDs، مو Names)
+الحل: 
+اختبر الاتصال في Make.com > Connections > Verify
+راجع أسماء الحقول حرف بحرف
+للـ Link fields: استخدم Record ID مو الاسم
+
+المشكلة 4: تكرار الرسائل
+الأعراض: العميل يستقبل نفس الرد مرتين أو أكثر
+الأسباب: 
+Webhook يُستدعى مرتين
+Scenario يفشل ويُعيد المحاولة
+الحل: 
+أضف check لـ message ID قبل المعالجة
+في Airtable: حقل Processed Message IDs، تحقق منه قبل البدء
+
+
+قائمة التحقق النهائية
+قبل تفعيل النظام للعملاء الحقيقيين:
+
+الاتصالات (Connections)
+☐ Airtable - مختبر ويعمل
+☐ Anthropic API Key - في Data Store
+☐ Wassenger API Key - في Data Store
+☐ Slack/Telegram - متصل
+
+السيناريو الرئيسي
+☐ Webhook نشط ومستقبل
+☐ Filter يصفي الرسائل غير الصالحة
+☐ البحث عن العميل يعمل
+☐ إنشاء عميل جديد يعمل
+☐ Claude API يرد بـ JSON صحيح
+☐ Router الخمس مسارات تشتغل
+☐ إرسال الرد للعميل يصل
+☐ حفظ المحادثة في Airtable
+☐ إنشاء Ticket عند اكتمال الطلب
+☐ إشعار الفريق يصل لـ Slack
+
+Error Handlers
+☐ كل HTTP module له Error Handler
+☐ الأخطاء تُسجل في جدول Airtable
+☐ تنبيهات الأخطاء تصل للمدير
+
+السيناريوهات الثانوية
+☐ Outgoing Messages من Airtable
+☐ Daily Backup مجدول
+☐ تذكير الطلبات المتأخرة
+☐ طلب التقييم بعد الإنجاز
+
+الاختبار النهائي
+☐ اختبرت كل سيناريو بثلاث رسائل مختلفة
+☐ راجعت الـ Execution Logs
+☐ تأكدت من وصول الرسائل في كل الاتجاهات
+☐ البيانات صحيحة في Airtable
+☐ التكاليف ضمن الميزانية المتوقعة
+
+التفعيل
+☐ كل السيناريوهات Active
+☐ Scheduling محدد بشكل صحيح
+☐ Notifications تصل للأشخاص المناسبين
+☐ Backup للسيناريو نفسه (Export)
+
+
+الخاتمة
+لقد أكملت بناء العمود الفقري التقني لنظام كونسيرج قطر. الآن عندك نظام آلي كامل يعمل 24/7 ويعالج كل رسالة واتساب بذكاء.
+
+ما الذي بنيناه؟
+سيناريو رئيسي: يستقبل، يحلل، ويرد على كل رسالة
+ذكاء اصطناعي: Claude Sonnet 4.5 يفهم 7 أنواع خدمات
+قاعدة بيانات: تحفظ كل شي تلقائياً
+إشعارات: الفريق يعرف كل طلب فوراً
+نسخ احتياطي: يومي تلقائي
+تذكيرات ذكية: للعملاء والفريق
+
+الخطوات التالية
+اختبر النظام مع 10 رسائل تجريبية
+ادعُ 5 أصدقاء للاختبار الواقعي
+راجع الـ Logs وحسّن أي شي ضعيف
+ابني الواجهة (Softr) أو ابدأ بـ Airtable Interfaces
+ابدأ الإطلاق المحدود
+
+نصيحة أخيرة
+Make.com نظام قوي لكنه ليس بدون قيود. كل scenario يستهلك Operations. ابدأ بالباقة الأساسية وراقب الاستهلاك. مع نمو الأعمال، ترقّى للباقات الأكبر.
+
+بالتوفيق يا أحمد. الجزء التقني خلص، الباقي تنفيذ وذكاء تجاري.
+
+نهاية الوثيقة
+الإصدار 1.0 | مايو 2026
