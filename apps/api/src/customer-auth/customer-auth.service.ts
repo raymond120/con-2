@@ -14,6 +14,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { sha256 } from "../common/crypto";
 import { WHATSAPP_ADAPTER, type WhatsAppAdapter } from "../whatsapp/whatsapp.adapter";
 import type { CustomerJwtPayload } from "./jwt.strategy";
+import { AuditService } from "../modules/audit/audit.service";
 
 const DEFAULT_TTL_MIN = 10;
 const MAX_OTP_ATTEMPTS = 5;
@@ -31,6 +32,7 @@ export class CustomerAuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
+    private readonly audit: AuditService,
     @Inject(WHATSAPP_ADAPTER) private readonly whatsapp: WhatsAppAdapter,
   ) {}
 
@@ -178,25 +180,22 @@ export class CustomerAuthService {
       throw new HttpException("Code expired", HttpStatus.GONE);
     }
 
-    await this.prisma.$transaction([
-      this.prisma.customerMagicLink.update({
+    await this.prisma.$transaction(async (tx) => {
+      await tx.customerMagicLink.update({
         where: { id: link.id },
         data: { usedAt: new Date() },
-      }),
-      this.prisma.customerAuth.update({
-        where: { id: customer.auth.id },
+      });
+      await tx.customerAuth.update({
+        where: { id: customer.auth!.id },
         data: { lastLoginAt: new Date() },
-      }),
-      this.prisma.auditLog.create({
-        data: {
-          tenantId: customer.tenantId,
-          actorId: null,
-          action: "CUSTOMER_LOGIN",
-          subjectType: "customer",
-          subjectId: customer.id,
-        },
-      }),
-    ]);
+      });
+      await this.audit.recordWithClient(tx as any, {
+        tenantId: customer.tenantId,
+        action: "CUSTOMER_LOGIN",
+        subjectType: "customer",
+        subjectId: customer.id,
+      });
+    });
 
     const payload: CustomerJwtPayload = {
       sub: customer.auth.id,

@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
-import { Prisma } from "@prisma/client";
+import { Prisma, SupplierStatus } from "@prisma/client";
 
 @Injectable()
 export class SuppliersService {
@@ -25,9 +25,9 @@ export class SuppliersService {
     });
   }
 
-  get(id: string) {
-    return this.prisma.supplier.findUniqueOrThrow({
-      where: { id },
+  async get(id: string, tenantId: string) {
+    const supplier = await this.prisma.supplier.findFirst({
+      where: { id, tenantId, deletedAt: null },
       include: {
         serviceTypes: true,
         assignments: {
@@ -37,9 +37,11 @@ export class SuppliersService {
         },
       },
     });
+    if (!supplier) throw new NotFoundException("Supplier not found");
+    return supplier;
   }
 
-  create(tenantId: string, data: {
+  async create(tenantId: string, data: {
     name: string;
     legalName?: string;
     contactName?: string;
@@ -50,6 +52,7 @@ export class SuppliersService {
     notes?: string;
     serviceTypeIds?: string[];
   }) {
+    await this.ensureServiceTypesBelongToTenant(tenantId, data.serviceTypeIds);
     return this.prisma.supplier.create({
       data: {
         tenantId,
@@ -77,13 +80,14 @@ export class SuppliersService {
     contactPhoneE164?: string;
     contactEmail?: string;
     whatsappPhoneE164?: string;
-    status?: string;
+    status?: SupplierStatus;
     defaultCommissionPct?: number;
     notes?: string;
     serviceTypeIds?: string[];
   }) {
     const supplier = await this.prisma.supplier.findFirst({ where: { id, tenantId } });
     if (!supplier) throw new NotFoundException("Supplier not found");
+    await this.ensureServiceTypesBelongToTenant(tenantId, data.serviceTypeIds);
 
     return this.prisma.supplier.update({
       where: { id },
@@ -111,11 +115,18 @@ export class SuppliersService {
   }
 
   async dispatchToTicket(args: {
+    tenantId: string;
     ticketId: string;
     supplierId: string;
     quotedPriceQar?: number;
     notes?: string;
   }) {
+    const [ticket, supplier] = await Promise.all([
+      this.prisma.ticket.findFirst({ where: { id: args.ticketId, tenantId: args.tenantId }, select: { id: true } }),
+      this.prisma.supplier.findFirst({ where: { id: args.supplierId, tenantId: args.tenantId, deletedAt: null }, select: { id: true } }),
+    ]);
+    if (!ticket) throw new NotFoundException("Ticket not found");
+    if (!supplier) throw new NotFoundException("Supplier not found");
     return this.prisma.supplierAssignment.create({
       data: {
         ticketId: args.ticketId,
@@ -127,7 +138,12 @@ export class SuppliersService {
     });
   }
 
-  async confirmAssignment(assignmentId: string, finalPriceQar?: number) {
+  async confirmAssignment(tenantId: string, assignmentId: string, finalPriceQar?: number) {
+    const assignment = await this.prisma.supplierAssignment.findFirst({
+      where: { id: assignmentId, ticket: { tenantId } },
+      select: { id: true },
+    });
+    if (!assignment) throw new NotFoundException("Assignment not found");
     return this.prisma.supplierAssignment.update({
       where: { id: assignmentId },
       data: {
@@ -138,10 +154,21 @@ export class SuppliersService {
     });
   }
 
-  async cancelAssignment(assignmentId: string, notes?: string) {
+  async cancelAssignment(tenantId: string, assignmentId: string, notes?: string) {
+    const assignment = await this.prisma.supplierAssignment.findFirst({
+      where: { id: assignmentId, ticket: { tenantId } },
+      select: { id: true },
+    });
+    if (!assignment) throw new NotFoundException("Assignment not found");
     return this.prisma.supplierAssignment.update({
       where: { id: assignmentId },
       data: { status: "CANCELLED", notes: notes ?? undefined },
     });
+  }
+
+  private async ensureServiceTypesBelongToTenant(tenantId: string, ids?: string[]) {
+    if (!ids?.length) return;
+    const count = await this.prisma.serviceType.count({ where: { tenantId, id: { in: ids } } });
+    if (count !== new Set(ids).size) throw new NotFoundException("Service type not found");
   }
 }

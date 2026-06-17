@@ -1,7 +1,7 @@
 import { CanActivate, ExecutionContext, ForbiddenException, Injectable, Logger, SetMetadata } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { OperatorRole } from "@conserige/shared";
-import { PrismaService } from "../prisma/prisma.service";
+import { AuditService } from "../modules/audit/audit.service";
 
 export const ROLES_KEY = "roles";
 export const Roles = (...roles: OperatorRole[]) => SetMetadata(ROLES_KEY, roles);
@@ -12,7 +12,7 @@ export class RbacGuard implements CanActivate {
 
   constructor(
     private readonly reflector: Reflector,
-    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
   ) {}
 
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
@@ -39,18 +39,16 @@ export class RbacGuard implements CanActivate {
   ) {
     if (!user.tenantId) return;
     try {
-      await this.prisma.auditLog.create({
-        data: {
-          tenantId: user.tenantId,
-          action: "UNAUTHORIZED_ACCESS",
-          actorId: user.sub ?? null,
-          actorRole: (user.role ?? null) as any,
-          subjectType: "ROUTE",
-          subjectId: `${req.method ?? ""} ${req.originalUrl ?? req.url ?? ""}`,
-          ip: req.ip ?? null,
-          userAgent: req.headers?.["user-agent"] ?? null,
-          reason: `required: ${required.join("|")}`,
-        },
+      await this.audit.record({
+        tenantId: user.tenantId,
+        action: "UNAUTHORIZED_ACCESS",
+        actorId: user.sub,
+        actorRole: user.role as any,
+        subjectType: "ROUTE",
+        subjectId: `${req.method ?? ""} ${req.originalUrl ?? req.url ?? ""}`,
+        ip: req.ip ?? null,
+        userAgent: req.headers?.["user-agent"] ?? null,
+        reason: `required: ${required.join("|")}`,
       });
     } catch (e) {
       this.log.warn(`Failed to write UNAUTHORIZED_ACCESS audit row: ${(e as Error).message}`);

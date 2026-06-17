@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { Language, VipLevel } from "@conserige/shared";
 
@@ -54,9 +54,9 @@ export class CustomersService {
     });
   }
 
-  get(id: string) {
-    return this.prisma.customer.findUniqueOrThrow({
-      where: { id },
+  async get(id: string, tenantId: string) {
+    const customer = await this.prisma.customer.findFirst({
+      where: { id, tenantId, deletedAt: null },
       include: {
         conversations: { take: 5, orderBy: { lastMessageAt: "desc" } },
         tickets: { take: 20, orderBy: { createdAt: "desc" }, include: { serviceType: true } },
@@ -67,6 +67,8 @@ export class CustomersService {
         },
       },
     });
+    if (!customer) throw new NotFoundException("Customer not found");
+    return customer;
   }
 
   create(tenantId: string, data: {
@@ -74,8 +76,8 @@ export class CustomersService {
     fullName?: string;
     preferredName?: string;
     email?: string;
-    language?: string;
-    vipLevel?: string;
+    language?: Language;
+    vipLevel?: VipLevel;
     city?: string;
     nationality?: string;
   }) {
@@ -98,8 +100,8 @@ export class CustomersService {
     fullName?: string;
     preferredName?: string;
     email?: string;
-    language?: string;
-    vipLevel?: string;
+    language?: Language;
+    vipLevel?: VipLevel;
     status?: string;
     city?: string;
     nationality?: string;
@@ -119,16 +121,18 @@ export class CustomersService {
     });
   }
 
-  addNote(customerId: string, authorId: string, body: string) {
+  async addNote(customerId: string, tenantId: string, authorId: string, body: string) {
+    const customer = await this.prisma.customer.findFirst({ where: { id: customerId, tenantId, deletedAt: null } });
+    if (!customer) throw new NotFoundException("Customer not found");
     return this.prisma.customerNote.create({
       data: { customerId, authorId, body },
       include: { author: { select: { id: true, fullName: true, avatarUrl: true } } },
     });
   }
 
-  getNotes(customerId: string) {
+  getNotes(customerId: string, tenantId: string) {
     return this.prisma.customerNote.findMany({
-      where: { customerId },
+      where: { customerId, customer: { tenantId, deletedAt: null } },
       orderBy: { createdAt: "desc" },
       include: { author: { select: { id: true, fullName: true, avatarUrl: true } } },
     });

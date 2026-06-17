@@ -6,13 +6,23 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
 import { ConfigService } from "@nestjs/config";
+import { assertSafeProductionOrigins, isOriginAllowed, parseAllowedOrigins } from "./config/origins";
 
-function checkProductionRequirements() {
+export function checkProductionRequirements() {
   if (process.env.NODE_ENV !== "production") return;
   const required = ["ANTHROPIC_API_KEY", "JWT_PRIVATE_KEY", "JWT_PUBLIC_KEY", "ENCRYPTION_KEY", "DATABASE_URL"];
   const missing = required.filter((k) => !process.env[k]);
   if (missing.length > 0) {
     console.error(`[FATAL] Production requires these env vars: ${missing.join(", ")}`);
+    process.exit(1);
+  }
+  const paymentProvider = process.env.PAYMENT_PROVIDER ?? "mock";
+  if (paymentProvider === "mock" && process.env.PAYMENT_ALLOW_MOCK_IN_PRODUCTION !== "true") {
+    console.error("[FATAL] PAYMENT_PROVIDER=mock is not allowed in production without PAYMENT_ALLOW_MOCK_IN_PRODUCTION=true.");
+    process.exit(1);
+  }
+  if ((paymentProvider === "stripe" || paymentProvider === "skipcash") && process.env.PAYMENT_LIVE_PROVIDERS_ENABLED !== "true") {
+    console.error(`[FATAL] PAYMENT_PROVIDER=${paymentProvider} is not live-implemented in this build. Use mock only for an explicitly allowed demo environment.`);
     process.exit(1);
   }
 }
@@ -38,12 +48,19 @@ async function bootstrap() {
   app.use(express.urlencoded({ extended: true }));
   app.use(cookieParser());
 
+  const allowedOrigins = parseAllowedOrigins(
+    config.get<string>("CORS_ALLOWED_ORIGINS"),
+    [config.get<string>("PUBLIC_WEB_ORIGIN") ?? "http://localhost:3001"],
+  );
+  assertSafeProductionOrigins("CORS_ALLOWED_ORIGINS", allowedOrigins);
   app.enableCors({
-    origin: [
-      config.get<string>("PUBLIC_WEB_URL") ?? "http://localhost:3001",
-      "http://localhost:3000",
-      "http://localhost:3001",
-    ],
+    origin: (origin, callback) => {
+      if (isOriginAllowed(origin, allowedOrigins)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error("Origin not allowed by CORS"));
+    },
     credentials: true,
   });
 

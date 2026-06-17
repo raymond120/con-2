@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "Qatar Concierge",
+    "slug": "qatar-concierge-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "qatarconcierge",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#FBF6F0",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "experiments": {
+      "typedRoutes": true
+    },
+    "extra": {
+      "apiBaseUrl": "http://localhost:4000/v1",
+      "whatsappPhone": "+97472072367"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-image",
+      "expo-font",
+      "expo-localization",
+      "expo-secure-store"
+    ]
+  }
+}

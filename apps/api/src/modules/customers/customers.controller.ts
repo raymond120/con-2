@@ -4,27 +4,28 @@ import {
 import { JwtAuthGuard } from "../../auth/jwt-auth.guard";
 import { Roles, RbacGuard } from "../../auth/rbac.guard";
 import { CustomersService } from "./customers.service";
-import { OperatorRole, type VipLevel } from "@conserige/shared";
-import { IsOptional, IsString } from "class-validator";
+import { Language, OperatorRole, VipLevel } from "@conserige/shared";
+import { CustomerStatus } from "@prisma/client";
+import { IsEnum, IsOptional, IsString } from "class-validator";
 
-class CreateCustomerDto {
+export class CreateCustomerDto {
   @IsString() phoneE164!: string;
   @IsString() @IsOptional() fullName?: string;
   @IsString() @IsOptional() preferredName?: string;
   @IsString() @IsOptional() email?: string;
-  @IsString() @IsOptional() language?: string;
-  @IsString() @IsOptional() vipLevel?: string;
+  @IsEnum(Language) @IsOptional() language?: Language;
+  @IsEnum(VipLevel) @IsOptional() vipLevel?: VipLevel;
   @IsString() @IsOptional() city?: string;
   @IsString() @IsOptional() nationality?: string;
 }
 
-class PatchCustomerDto {
+export class PatchCustomerDto {
   @IsString() @IsOptional() fullName?: string;
   @IsString() @IsOptional() preferredName?: string;
   @IsString() @IsOptional() email?: string;
-  @IsString() @IsOptional() language?: string;
-  @IsString() @IsOptional() vipLevel?: string;
-  @IsString() @IsOptional() status?: string;
+  @IsEnum(Language) @IsOptional() language?: Language;
+  @IsEnum(VipLevel) @IsOptional() vipLevel?: VipLevel;
+  @IsEnum(CustomerStatus) @IsOptional() status?: CustomerStatus;
   @IsString() @IsOptional() city?: string;
   @IsString() @IsOptional() nationality?: string;
 }
@@ -57,8 +58,8 @@ export class CustomersController {
     OperatorRole.ADMIN, OperatorRole.MANAGER, OperatorRole.OPERATOR,
     OperatorRole.SUPPLIER_COORDINATOR, OperatorRole.READ_ONLY,
   )
-  get(@Param("id") id: string) {
-    return this.customers.get(id);
+  get(@Param("id") id: string, @Req() req: any) {
+    return this.customers.get(id, req.user.tenantId);
   }
 
   @Post()
@@ -78,13 +79,13 @@ export class CustomersController {
     OperatorRole.ADMIN, OperatorRole.MANAGER, OperatorRole.OPERATOR,
     OperatorRole.SUPPLIER_COORDINATOR, OperatorRole.READ_ONLY,
   )
-  getNotes(@Param("id") id: string) {
-    return this.customers.getNotes(id);
+  getNotes(@Param("id") id: string, @Req() req: any) {
+    return this.customers.getNotes(id, req.user.tenantId);
   }
 
   @Post(":id/notes")
   @Roles(OperatorRole.ADMIN, OperatorRole.MANAGER, OperatorRole.OPERATOR)
   addNote(@Param("id") id: string, @Body() dto: AddNoteDto, @Req() req: any) {
-    return this.customers.addNote(id, req.user.sub, dto.body);
+    return this.customers.addNote(id, req.user.tenantId, req.user.sub, dto.body);
   }
 }

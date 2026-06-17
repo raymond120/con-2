@@ -38,7 +38,7 @@ export class MockPaymentProvider implements PaymentProvider {
     if (!this.isConfigured()) throw new PaymentNotConfiguredError(this.id);
     const ref = `mock_${Date.now().toString(36)}`;
     const origin =
-      this.config.get<string>("PUBLIC_WEB_ORIGIN") ?? "http://localhost:3000";
+      this.config.get<string>("PUBLIC_WEB_ORIGIN") ?? "http://localhost:3001";
     const redirectUrl = `${origin}/account/${input.ticketId}?mockCheckout=${ref}`;
     this.log.log(
       `Mock checkout created ticket=${input.ticketId} amount=${input.amountQar} ref=${ref}`,

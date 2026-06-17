@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import {
@@ -9,6 +9,7 @@ import {
   SLA_VIP_MULTIPLIER,
 } from "@conserige/shared";
 import { NotificationEmitterService } from "../notifications/notification-emitter.service";
+import { AuditService } from "../audit/audit.service";
 
 @Injectable()
 export class TicketsService {
@@ -16,6 +17,7 @@ export class TicketsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifier: NotificationEmitterService,
+    private readonly audit: AuditService,
   ) {}
 
   /**
@@ -46,6 +48,7 @@ export class TicketsService {
     const existing = await this.prisma.ticket.findFirst({
       where: {
         conversationId: args.conversationId,
+        tenantId: args.tenantId,
         serviceTypeId: service.id,
         status: { notIn: ["COMPLETED", "CANCELLED", "FAILED"] },
       },
@@ -56,9 +59,10 @@ export class TicketsService {
       ? { ...((existing.extractedData as object) ?? {}), ...args.extractedData }
       : args.extractedData;
 
-    const customer = await this.prisma.customer.findUniqueOrThrow({
-      where: { id: args.customerId },
+    const customer = await this.prisma.customer.findFirst({
+      where: { id: args.customerId, tenantId: args.tenantId },
     });
+    if (!customer) throw new NotFoundException("Customer not found");
 
     const slaMultiplier =
       SLA_VIP_MULTIPLIER[customer.vipLevel as keyof typeof SLA_VIP_MULTIPLIER] ?? 1;
@@ -95,7 +99,7 @@ export class TicketsService {
       return updated.id;
     }
 
-    const reference = await this.makeReference();
+    const reference = await this.makeReference(args.tenantId);
     const created = await this.prisma.ticket.create({
       data: {
         reference,
@@ -128,11 +132,13 @@ export class TicketsService {
 
   async transition(
     ticketId: string,
+    tenantId: string,
     to: TicketStatus,
     actor: { actorId: string | null; reason?: string },
   ) {
     const result = await this.prisma.$transaction(async (tx) => {
-      const t = await tx.ticket.findUniqueOrThrow({ where: { id: ticketId } });
+      const t = await tx.ticket.findFirst({ where: { id: ticketId, tenantId } });
+      if (!t) throw new NotFoundException("Ticket not found");
       const allowed = TICKET_TRANSITIONS[t.status as TicketStatus] ?? [];
       if (!allowed.includes(to)) {
         throw new BadRequestException(`Invalid ticket transition ${t.status} → ${to}`);
@@ -154,17 +160,15 @@ export class TicketsService {
           message: actor.reason,
         },
       });
-      await tx.auditLog.create({
-        data: {
-          tenantId: t.tenantId,
-          actorId: actor.actorId,
-          action: "TICKET_TRANSITION",
-          subjectType: "ticket",
-          subjectId: ticketId,
-          before: { status: t.status },
-          after: { status: to },
-          reason: actor.reason,
-        },
+      await this.audit.recordWithClient(tx as any, {
+        tenantId: t.tenantId,
+        actorId: actor.actorId ?? undefined,
+        action: "TICKET_TRANSITION",
+        subjectType: "ticket",
+        subjectId: ticketId,
+        before: { status: t.status },
+        after: { status: to },
+        reason: actor.reason,
       });
       return { updated, fromStatus: t.status as string };
     });
@@ -213,9 +217,9 @@ export class TicketsService {
     });
   }
 
-  get(id: string) {
-    return this.prisma.ticket.findUniqueOrThrow({
-      where: { id },
+  async get(id: string, tenantId: string) {
+    const ticket = await this.prisma.ticket.findFirst({
+      where: { id, tenantId },
       include: {
         serviceType: true,
         customer: true,
@@ -226,10 +230,17 @@ export class TicketsService {
         transactions: true,
       },
     });
+    if (!ticket) throw new NotFoundException("Ticket not found");
+    return ticket;
   }
 
-  async assign(ticketId: string, operatorId: string | null, actorId: string) {
-    const before = await this.prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } });
+  async assign(ticketId: string, tenantId: string, operatorId: string | null, actorId: string) {
+    const before = await this.prisma.ticket.findFirst({ where: { id: ticketId, tenantId } });
+    if (!before) throw new NotFoundException("Ticket not found");
+    if (operatorId) {
+      const operator = await this.prisma.operator.findFirst({ where: { id: operatorId, tenantId, deletedAt: null } });
+      if (!operator) throw new BadRequestException("Invalid operator");
+    }
     const updated = await this.prisma.ticket.update({
       where: { id: ticketId },
       data: { assignedOperatorId: operatorId },
@@ -251,8 +262,9 @@ export class TicketsService {
     return updated;
   }
 
-  async setPriority(ticketId: string, priority: TicketPriority, actorId: string) {
-    const before = await this.prisma.ticket.findUniqueOrThrow({ where: { id: ticketId } });
+  async setPriority(ticketId: string, tenantId: string, priority: TicketPriority, actorId: string) {
+    const before = await this.prisma.ticket.findFirst({ where: { id: ticketId, tenantId } });
+    if (!before) throw new NotFoundException("Ticket not found");
     const updated = await this.prisma.ticket.update({
       where: { id: ticketId },
       data: { priority },
@@ -268,7 +280,9 @@ export class TicketsService {
     return updated;
   }
 
-  async addNote(ticketId: string, message: string, actorId: string) {
+  async addNote(ticketId: string, tenantId: string, message: string, actorId: string) {
+    const ticket = await this.prisma.ticket.findFirst({ where: { id: ticketId, tenantId } });
+    if (!ticket) throw new NotFoundException("Ticket not found");
     return this.prisma.ticketEvent.create({
       data: { ticketId, kind: "NOTE", message, actorId },
     });
@@ -281,13 +295,27 @@ export class TicketsService {
       serviceTypeId: string;
       title: string;
       conversationId?: string;
-      priority?: string;
+      priority?: TicketPriority;
       summaryEn?: string;
       summaryAr?: string;
     },
     actorId: string,
   ) {
-    const reference = await this.makeReference();
+    const [customer, serviceType, conversation] = await Promise.all([
+      this.prisma.customer.findFirst({ where: { id: data.customerId, tenantId, deletedAt: null }, select: { id: true } }),
+      this.prisma.serviceType.findFirst({ where: { id: data.serviceTypeId, tenantId }, select: { id: true } }),
+      data.conversationId
+        ? this.prisma.conversation.findFirst({
+            where: { id: data.conversationId, tenantId, customerId: data.customerId },
+            select: { id: true },
+          })
+        : Promise.resolve(null),
+    ]);
+    if (!customer) throw new BadRequestException("Invalid customer");
+    if (!serviceType) throw new BadRequestException("Invalid service type");
+    if (data.conversationId && !conversation) throw new BadRequestException("Invalid conversation");
+
+    const reference = await this.makeReference(tenantId);
     const ticket = await this.prisma.ticket.create({
       data: {
         tenantId,
@@ -315,7 +343,7 @@ export class TicketsService {
       title?: string;
       summaryEn?: string;
       summaryAr?: string;
-      priority?: string;
+      priority?: TicketPriority;
     },
     actorId: string,
   ) {
@@ -335,11 +363,12 @@ export class TicketsService {
 
   // ── Helpers ────────────────────────────────────────────────────────────
 
-  private async makeReference(): Promise<string> {
+  private async makeReference(tenantId: string): Promise<string> {
     const today = new Date();
     const ymd = today.toISOString().slice(0, 10).replace(/-/g, "");
     const count = await this.prisma.ticket.count({
       where: {
+        tenantId,
         createdAt: {
           gte: new Date(today.getFullYear(), today.getMonth(), today.getDate()),
         },

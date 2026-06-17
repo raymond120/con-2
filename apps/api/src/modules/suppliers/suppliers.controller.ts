@@ -3,11 +3,12 @@ import {
 } from "@nestjs/common";
 import { JwtAuthGuard } from "../../auth/jwt-auth.guard";
 import { Roles, RbacGuard } from "../../auth/rbac.guard";
-import { OperatorRole } from "@conserige/shared";
+import { Language, OperatorRole } from "@conserige/shared";
 import { SuppliersService } from "./suppliers.service";
 import { SupplierAuthService } from "../../supplier-auth/supplier-auth.service";
-import { IsOptional, IsString, IsNumber, IsArray } from "class-validator";
+import { IsOptional, IsString, IsNumber, IsArray, IsEnum } from "class-validator";
 import { Type } from "class-transformer";
+import { SupplierStatus } from "@prisma/client";
 
 class CreateSupplierDto {
   @IsString() name!: string;
@@ -28,7 +29,7 @@ class UpdateSupplierDto {
   @IsString() @IsOptional() contactPhoneE164?: string;
   @IsString() @IsOptional() contactEmail?: string;
   @IsString() @IsOptional() whatsappPhoneE164?: string;
-  @IsString() @IsOptional() status?: string;
+  @IsEnum(SupplierStatus) @IsOptional() status?: SupplierStatus;
   @IsNumber() @IsOptional() @Type(() => Number) defaultCommissionPct?: number;
   @IsString() @IsOptional() notes?: string;
   @IsArray() @IsOptional() serviceTypeIds?: string[];
@@ -53,7 +54,7 @@ class InviteSupplierUserDto {
   @IsString() email!: string;
   @IsString() @IsOptional() fullName?: string;
   @IsString() @IsOptional() phoneE164?: string;
-  @IsString() @IsOptional() language?: "ar" | "en" | "mixed";
+  @IsEnum(Language) @IsOptional() language?: "ar" | "en" | "mixed";
 }
 
 @Controller("suppliers")
@@ -78,8 +79,8 @@ export class SuppliersController {
     OperatorRole.ADMIN, OperatorRole.MANAGER, OperatorRole.OPERATOR,
     OperatorRole.SUPPLIER_COORDINATOR, OperatorRole.READ_ONLY,
   )
-  get(@Param("id") id: string) {
-    return this.suppliers.get(id);
+  get(@Param("id") id: string, @Req() req: any) {
+    return this.suppliers.get(id, req.user.tenantId);
   }
 
   @Post()
@@ -107,8 +108,9 @@ export class SuppliersController {
   // as broken (service method existed without controller binding).
   @Post("dispatch")
   @Roles(OperatorRole.ADMIN, OperatorRole.MANAGER, OperatorRole.SUPPLIER_COORDINATOR)
-  dispatch(@Body() dto: DispatchDto) {
+  dispatch(@Body() dto: DispatchDto, @Req() req: any) {
     return this.suppliers.dispatchToTicket({
+      tenantId: req.user.tenantId,
       ticketId: dto.ticketId,
       supplierId: dto.supplierId,
       quotedPriceQar: dto.quotedPriceQar,
@@ -144,14 +146,14 @@ export class SupplierAssignmentsController {
   @Post(":id/confirm")
   @Roles(OperatorRole.ADMIN, OperatorRole.MANAGER, OperatorRole.SUPPLIER_COORDINATOR)
   @HttpCode(HttpStatus.OK)
-  confirm(@Param("id") id: string, @Body() dto: ConfirmAssignmentDto) {
-    return this.suppliers.confirmAssignment(id, dto.finalPriceQar);
+  confirm(@Param("id") id: string, @Body() dto: ConfirmAssignmentDto, @Req() req: any) {
+    return this.suppliers.confirmAssignment(req.user.tenantId, id, dto.finalPriceQar);
   }
 
   @Post(":id/cancel")
   @Roles(OperatorRole.ADMIN, OperatorRole.MANAGER, OperatorRole.SUPPLIER_COORDINATOR)
   @HttpCode(HttpStatus.OK)
-  cancel(@Param("id") id: string, @Body() dto: CancelAssignmentDto) {
-    return this.suppliers.cancelAssignment(id, dto.notes);
+  cancel(@Param("id") id: string, @Body() dto: CancelAssignmentDto, @Req() req: any) {
+    return this.suppliers.cancelAssignment(req.user.tenantId, id, dto.notes);
   }
 }

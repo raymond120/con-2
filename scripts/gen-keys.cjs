@@ -52,9 +52,13 @@ ANTHROPIC_TIMEOUT_MS=20000
 
 PORT=4000
 PUBLIC_API_URL=http://localhost:4000
-PUBLIC_WEB_URL=http://localhost:3000
+PUBLIC_WEB_URL=http://localhost:3001
+PUBLIC_WEB_ORIGIN=http://localhost:3001
+CORS_ALLOWED_ORIGINS=http://localhost:3001
+REALTIME_ALLOWED_ORIGINS=http://localhost:3001
 NEXT_PUBLIC_API_URL=http://localhost:4000
 NEXT_PUBLIC_REALTIME_URL=http://localhost:4000
+NEXT_PUBLIC_WEB_URL=http://localhost:3001
 
 LOG_LEVEL=info
 AI_SHADOW_MODE=false

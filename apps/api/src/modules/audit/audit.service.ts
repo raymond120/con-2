@@ -22,8 +22,12 @@ export class AuditService {
   constructor(private readonly prisma: PrismaService) {}
 
   async record(data: AuditRecord): Promise<void> {
+    await this.recordWithClient(this.prisma, data);
+  }
+
+  async recordWithClient(client: Pick<PrismaService, "auditLog">, data: AuditRecord): Promise<void> {
     // Get previous row's hash for chain
-    const prev = await this.prisma.auditLog.findFirst({
+    const prev = await client.auditLog.findFirst({
       where: { tenantId: data.tenantId },
       orderBy: { createdAt: "desc" },
       select: { rowHash: true },
@@ -42,7 +46,7 @@ export class AuditService {
 
     const rowHash = sha256(prevHash + canonical);
 
-    await this.prisma.auditLog.create({
+    await client.auditLog.create({
       data: {
         tenantId: data.tenantId,
         actorId: data.actorId,

@@ -9,6 +9,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { TicketsService } from "../modules/tickets/tickets.service";
 import { NotificationEmitterService } from "../modules/notifications/notification-emitter.service";
 import { PaymentRouter } from "./payment-router";
+import { AuditService } from "../modules/audit/audit.service";
 import {
   PaymentNotConfiguredError,
   type WebhookEvent,
@@ -33,6 +34,7 @@ export class PaymentsService {
     private readonly tickets: TicketsService,
     private readonly notifier: NotificationEmitterService,
     private readonly router: PaymentRouter,
+    private readonly audit: AuditService,
   ) {}
 
   status() {
@@ -97,7 +99,7 @@ export class PaymentsService {
     if (ticket.status !== "AWAITING_PAYMENT") {
       const desired = ticket.status === "QUOTED" ? "AWAITING_PAYMENT" : "AWAITING_PAYMENT";
       await this.tickets
-        .transition(ticket.id, desired as never, {
+        .transition(ticket.id, ticket.tenantId, desired as never, {
           actorId: args.actorId,
           reason: `Checkout opened via ${provider.label}`,
         })
@@ -105,11 +107,11 @@ export class PaymentsService {
           // If the state machine refuses, walk through QUOTED first.
           if (ticket.status === "READY_TO_DISPATCH") {
             try {
-              await this.tickets.transition(ticket.id, "QUOTED" as never, {
+              await this.tickets.transition(ticket.id, ticket.tenantId, "QUOTED" as never, {
                 actorId: args.actorId,
                 reason: "Auto-quote (checkout opened from estimated value)",
               });
-              await this.tickets.transition(ticket.id, "AWAITING_PAYMENT" as never, {
+              await this.tickets.transition(ticket.id, ticket.tenantId, "AWAITING_PAYMENT" as never, {
                 actorId: args.actorId,
                 reason: `Checkout opened via ${provider.label}`,
               });
@@ -200,25 +202,22 @@ export class PaymentsService {
           processedAt: new Date(),
         },
       });
-      await tx.auditLog.create({
-        data: {
-          tenantId: session.tenantId,
-          actorId: null,
-          action: "PAYMENT_SUCCEEDED",
-          subjectType: "payment_session",
-          subjectId: sessionId,
-          after: {
-            ticketId: session.ticketId,
-            amountQar: Number(session.amountQar),
-            provider: session.provider,
-          },
+      await this.audit.recordWithClient(tx as any, {
+        tenantId: session.tenantId,
+        action: "PAYMENT_SUCCEEDED",
+        subjectType: "payment_session",
+        subjectId: sessionId,
+        after: {
+          ticketId: session.ticketId,
+          amountQar: Number(session.amountQar),
+          provider: session.provider,
         },
       });
     });
 
     if (["AWAITING_PAYMENT", "QUOTED", "READY_TO_DISPATCH"].includes(session.ticket.status)) {
       await this.tickets
-        .transition(session.ticketId, "PAID" as never, {
+        .transition(session.ticketId, session.tenantId, "PAID" as never, {
           actorId: null,
           reason: "Payment captured via webhook",
         })
@@ -241,15 +240,12 @@ export class PaymentsService {
       where: { id: sessionId },
       data: { status: "FAILED", completedAt: new Date() },
     });
-    await this.prisma.auditLog.create({
-      data: {
-        tenantId: session.tenantId,
-        actorId: null,
-        action: "PAYMENT_FAILED",
-        subjectType: "payment_session",
-        subjectId: sessionId,
-        reason,
-      },
+    await this.audit.record({
+      tenantId: session.tenantId,
+      action: "PAYMENT_FAILED",
+      subjectType: "payment_session",
+      subjectId: sessionId,
+      reason,
     });
     void this.notifier.onPaymentEvent({
       tenantId: session.tenantId,

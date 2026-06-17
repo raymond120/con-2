@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable, Logger } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger, NotFoundException } from "@nestjs/common";
 import { PrismaService } from "../../prisma/prisma.service";
 import { CONVERSATION_TRANSITIONS, type ConversationStatus } from "@conserige/shared";
 import { NotificationEmitterService } from "../notifications/notification-emitter.service";
+import { AuditService } from "../audit/audit.service";
 
 @Injectable()
 export class ConversationsService {
@@ -9,6 +10,7 @@ export class ConversationsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifier: NotificationEmitterService,
+    private readonly audit: AuditService,
   ) {}
 
   async openOrResume(args: { tenantId: string; customerId: string }) {
@@ -35,10 +37,16 @@ export class ConversationsService {
   async transitionTo(
     conversationId: string,
     to: ConversationStatus,
-    actor: { actorId: string | null; reason?: string; operatorId?: string | null },
+    actor: { actorId: string | null; reason?: string; operatorId?: string | null; tenantId?: string },
   ) {
     const result = await this.prisma.$transaction(async (tx) => {
-      const conv = await tx.conversation.findUniqueOrThrow({ where: { id: conversationId } });
+      const conv = await tx.conversation.findFirst({
+        where: {
+          id: conversationId,
+          ...(actor.tenantId ? { tenantId: actor.tenantId } : {}),
+        },
+      });
+      if (!conv) throw new NotFoundException("Conversation not found");
       const allowed = CONVERSATION_TRANSITIONS[conv.status as ConversationStatus] ?? [];
       if (!allowed.includes(to)) {
         throw new BadRequestException(`Invalid conversation transition ${conv.status} → ${to}`);
@@ -55,18 +63,16 @@ export class ConversationsService {
         where: { id: conversationId },
         data,
       });
-      await tx.auditLog.create({
-        data: {
-          tenantId: conv.tenantId,
-          actorId: actor.actorId ?? null,
-          action:
-            to === "HUMAN_TAKEOVER" ? "TAKEOVER" : to === "ACTIVE_AI" ? "RELEASE" : "TICKET_TRANSITION",
-          subjectType: "conversation",
-          subjectId: conversationId,
-          before: { status: conv.status },
-          after: { status: to },
-          reason: actor.reason,
-        },
+      await this.audit.recordWithClient(tx as any, {
+        tenantId: conv.tenantId,
+        actorId: actor.actorId ?? undefined,
+        action:
+          to === "HUMAN_TAKEOVER" ? "TAKEOVER" : to === "ACTIVE_AI" ? "RELEASE" : "TICKET_TRANSITION",
+        subjectType: "conversation",
+        subjectId: conversationId,
+        before: { status: conv.status },
+        after: { status: to },
+        reason: actor.reason,
       });
       return { updated, fromStatus: conv.status as ConversationStatus, tenantId: conv.tenantId };
     });
@@ -99,35 +105,38 @@ export class ConversationsService {
     });
   }
 
-  async get(id: string) {
-    const conv = await this.prisma.conversation.findUniqueOrThrow({
-      where: { id },
+  async get(id: string, tenantId: string) {
+    const conv = await this.prisma.conversation.findFirst({
+      where: { id, tenantId },
       include: {
         customer: true,
         messages: { orderBy: { createdAt: "asc" }, take: 200 },
         tickets: { include: { serviceType: true }, orderBy: { createdAt: "desc" } },
       },
     });
+    if (!conv) throw new NotFoundException("Conversation not found");
     return conv;
   }
 
-  async takeover(conversationId: string, operatorId: string, reason?: string) {
+  async takeover(conversationId: string, tenantId: string, operatorId: string, reason?: string) {
     return this.transitionTo(conversationId, "HUMAN_TAKEOVER", {
       actorId: operatorId,
       operatorId,
+      tenantId,
       reason,
     });
   }
 
-  async release(conversationId: string, operatorId: string, reason?: string) {
+  async release(conversationId: string, tenantId: string, operatorId: string, reason?: string) {
     return this.transitionTo(conversationId, "ACTIVE_AI", {
       actorId: operatorId,
       operatorId,
+      tenantId,
       reason,
     });
   }
 
-  async resolve(conversationId: string, operatorId: string) {
-    return this.transitionTo(conversationId, "RESOLVED", { actorId: operatorId });
+  async resolve(conversationId: string, tenantId: string, operatorId: string) {
+    return this.transitionTo(conversationId, "RESOLVED", { actorId: operatorId, tenantId });
   }
 }

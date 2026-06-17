@@ -28,6 +28,7 @@ const mono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_WEB_URL ?? "http://localhost:3001"),
   title: {
     default: "Conserige · Operations",
     template: "%s · Conserige",

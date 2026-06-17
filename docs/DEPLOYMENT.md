@@ -4,9 +4,9 @@
 
 | Env | Purpose | Differences |
 | --- | --- | --- |
-| `local` | Developer machine | Docker Compose, MinIO, no real WhatsApp (stub adapter), Anthropic optional (mock client). |
-| `staging` | QA + ops rehearsal | Real WhatsApp test number, real Anthropic, separate DB, fully isolated. |
-| `production` | Live | Real WhatsApp business number, real Anthropic, multi-AZ Postgres, S3 with cross-region replication. |
+| `local` | Developer machine | Docker Compose, MinIO, no real WhatsApp (mock/WAHA adapter), Anthropic/OpenRouter optional (mock client). |
+| `staging` | QA + ops rehearsal | Real WhatsApp test number, real LLM provider, explicit CORS/realtime origins, separate DB. |
+| `production` | Live | Real WhatsApp business number, real LLM provider, explicit origins, multi-AZ Postgres, S3 with cross-region replication. Payments require a real provider implementation before enablement. |
 
 ## 2. Local stack
 
@@ -99,9 +99,17 @@ ANTHROPIC_SUMMARIZER_MODEL=claude-haiku-4-5
 # Public URLs
 PUBLIC_API_URL=https://api.conserige.qa
 PUBLIC_WEB_URL=https://ops.conserige.qa
+PUBLIC_WEB_ORIGIN=https://ops.conserige.qa
+CORS_ALLOWED_ORIGINS=https://ops.conserige.qa
+REALTIME_ALLOWED_ORIGINS=https://ops.conserige.qa
+
+# Payments
+PAYMENT_PROVIDER=mock
+PAYMENT_ALLOW_MOCK_IN_PRODUCTION=false
+PAYMENT_LIVE_PROVIDERS_ENABLED=false
 ```
 
-A schema-validated config (`zod`) refuses to boot if required keys are missing or malformed.
+Schema-validated config refuses to boot if required keys are missing or malformed. This build intentionally refuses `PAYMENT_PROVIDER=mock` in production unless `PAYMENT_ALLOW_MOCK_IN_PRODUCTION=true` is set for a controlled demo, and refuses `stripe`/`skipcash` unless `PAYMENT_LIVE_PROVIDERS_ENABLED=true` after real provider code has been implemented.
 
 ## 7. Scaling
 

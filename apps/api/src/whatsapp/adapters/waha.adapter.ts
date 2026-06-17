@@ -50,18 +50,20 @@ export class WahaWhatsAppAdapter implements WhatsAppAdapter {
   ): boolean {
     const secret = this.config.get<string>("WAHA_HMAC_SECRET");
     if (!secret) {
-      // No HMAC configured — accept in dev, warn loudly elsewhere.
       if (process.env.NODE_ENV === "production") {
-        this.log.warn(
-          "WAHA_HMAC_SECRET not set in production; webhook signature is NOT being verified",
-        );
+        this.log.error("WAHA_HMAC_SECRET is required in production; rejecting webhook");
+        return false;
       }
       return true;
     }
     const sig = (headers["x-webhook-hmac"] as string) ?? "";
+    if (!sig) return false;
     const expected = crypto.createHmac("sha512", secret).update(rawBody).digest("hex");
     try {
-      return crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected));
+      const received = Buffer.from(sig, "hex");
+      const expectedBuffer = Buffer.from(expected, "hex");
+      if (received.length !== expectedBuffer.length) return false;
+      return crypto.timingSafeEqual(received, expectedBuffer);
     } catch {
       return false;
     }

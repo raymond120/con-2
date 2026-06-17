@@ -14,6 +14,7 @@ import { ConversationsService } from "../modules/conversations/conversations.ser
 import { MessagesService } from "../modules/messages/messages.service";
 import { QUEUE_NAMES } from "../queues/queue.module";
 import { SERVICE_CODES } from "@conserige/shared";
+import { AuditService } from "../modules/audit/audit.service";
 
 /**
  * Customer-portal data accessors. Every read is double-scoped on
@@ -33,6 +34,7 @@ export class CustomerPortalService {
     private readonly conversations: ConversationsService,
     private readonly messages: MessagesService,
     private readonly config: ConfigService,
+    private readonly audit: AuditService,
     @InjectQueue(QUEUE_NAMES.AI_PROCESS) private readonly aiQueue: Queue,
   ) {}
 
@@ -200,15 +202,12 @@ export class CustomerPortalService {
     subjectId: string,
   ) {
     try {
-      await this.prisma.auditLog.create({
-        data: {
-          tenantId: args.tenantId,
-          actorId: null,
-          action: "UNAUTHORIZED_ACCESS",
-          subjectType,
-          subjectId,
-          reason: `customer ${args.customerId} attempted cross-customer access`,
-        },
+      await this.audit.record({
+        tenantId: args.tenantId,
+        action: "UNAUTHORIZED_ACCESS",
+        subjectType,
+        subjectId,
+        reason: `customer ${args.customerId} attempted cross-customer access`,
       });
     } catch (e) {
       this.log.warn(`Failed to write UNAUTHORIZED_ACCESS audit row: ${(e as Error).message}`);

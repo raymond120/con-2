@@ -13,6 +13,7 @@ import { PrismaService } from "../prisma/prisma.service";
 import { OperatorChannelService } from "../notifications/operator-channel.service";
 import { sha256, randomToken } from "../common/crypto";
 import type { SupplierJwtPayload } from "./jwt.strategy";
+import { AuditService } from "../modules/audit/audit.service";
 
 const DEFAULT_TTL_MIN = 15;
 
@@ -25,6 +26,7 @@ export class SupplierAuthService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     private readonly channel: OperatorChannelService,
+    private readonly audit: AuditService,
   ) {}
 
   /**
@@ -144,16 +146,13 @@ export class SupplierAuthService {
     const accessToken = await this.jwt.signAsync(payload, { expiresIn: ttl });
 
     // Audit log the login.
-    await this.prisma.auditLog.create({
-      data: {
-        tenantId: user.tenantId,
-        actorId: null,
-        action: "SUPPLIER_LOGIN",
-        subjectType: "supplier_user",
-        subjectId: user.id,
-        ip: link.ip,
-        userAgent: link.userAgent,
-      },
+    await this.audit.record({
+      tenantId: user.tenantId,
+      action: "SUPPLIER_LOGIN",
+      subjectType: "supplier_user",
+      subjectId: user.id,
+      ip: link.ip ?? undefined,
+      userAgent: link.userAgent ?? undefined,
     });
 
     return {

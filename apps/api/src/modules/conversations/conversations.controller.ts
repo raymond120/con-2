@@ -8,7 +8,6 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { ConfigService } from "@nestjs/config";
 import { JwtAuthGuard } from "../../auth/jwt-auth.guard";
 import { Roles, RbacGuard } from "../../auth/rbac.guard";
 import { ConversationsService } from "./conversations.service";
@@ -19,7 +18,6 @@ import { OperatorRole, type ConversationStatus } from "@conserige/shared";
 export class ConversationsController {
   constructor(
     private readonly conversations: ConversationsService,
-    private readonly config: ConfigService,
   ) {}
 
   @Get()
@@ -29,10 +27,9 @@ export class ConversationsController {
     OperatorRole.OPERATOR,
     OperatorRole.READ_ONLY,
   )
-  list(@Query("status") status?: ConversationStatus, @Query("page") page?: string) {
-    const tenantId = this.config.getOrThrow<string>("TENANT_ID");
+  list(@Req() req: any, @Query("status") status?: ConversationStatus, @Query("page") page?: string) {
     return this.conversations.list({
-      tenantId,
+      tenantId: req.user.tenantId,
       status,
       page: page ? Number(page) : undefined,
     });
@@ -45,8 +42,8 @@ export class ConversationsController {
     OperatorRole.OPERATOR,
     OperatorRole.READ_ONLY,
   )
-  get(@Param("id") id: string) {
-    return this.conversations.get(id);
+  get(@Param("id") id: string, @Req() req: any) {
+    return this.conversations.get(id, req.user.tenantId);
   }
 
   @Post(":id/takeover")
@@ -56,7 +53,7 @@ export class ConversationsController {
     @Req() req: any,
     @Body() body: { reason?: string },
   ) {
-    return this.conversations.takeover(id, req.user.sub, body?.reason);
+    return this.conversations.takeover(id, req.user.tenantId, req.user.sub, body?.reason);
   }
 
   @Post(":id/release")
@@ -66,12 +63,12 @@ export class ConversationsController {
     @Req() req: any,
     @Body() body: { reason?: string },
   ) {
-    return this.conversations.release(id, req.user.sub, body?.reason);
+    return this.conversations.release(id, req.user.tenantId, req.user.sub, body?.reason);
   }
 
   @Post(":id/resolve")
   @Roles(OperatorRole.ADMIN, OperatorRole.MANAGER, OperatorRole.OPERATOR)
   resolve(@Param("id") id: string, @Req() req: any) {
-    return this.conversations.resolve(id, req.user.sub);
+    return this.conversations.resolve(id, req.user.tenantId, req.user.sub);
   }
 }

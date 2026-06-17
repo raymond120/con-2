@@ -45,8 +45,10 @@ export const configValidationSchema = Joi.object({
   OLLAMA_TIMEOUT_MS: Joi.number().default(90000),
 
   PUBLIC_API_URL: Joi.string().default("http://localhost:4000"),
-  PUBLIC_WEB_URL: Joi.string().default("http://localhost:3000"),
+  PUBLIC_WEB_URL: Joi.string().default("http://localhost:3001"),
   PUBLIC_WEB_ORIGIN: Joi.string().default("http://localhost:3001"),
+  CORS_ALLOWED_ORIGINS: Joi.string().default("http://localhost:3001"),
+  REALTIME_ALLOWED_ORIGINS: Joi.string().default("http://localhost:3001"),
 
   // Phase 1: customer + supplier portal magic-link auth
   MAGIC_LINK_TTL_MIN: Joi.number().default(15),
@@ -57,6 +59,8 @@ export const configValidationSchema = Joi.object({
   PAYMENT_PROVIDER: Joi.string()
     .valid("mock", "stripe", "skipcash")
     .default("mock"),
+  PAYMENT_ALLOW_MOCK_IN_PRODUCTION: Joi.boolean().default(false),
+  PAYMENT_LIVE_PROVIDERS_ENABLED: Joi.boolean().default(false),
   STRIPE_SECRET_KEY: Joi.string().allow("").optional(),
   STRIPE_WEBHOOK_SECRET: Joi.string().allow("").optional(),
   SKIPCASH_API_KEY: Joi.string().allow("").optional(),

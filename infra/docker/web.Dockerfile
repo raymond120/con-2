@@ -23,7 +23,7 @@ COPY --from=build --chown=app:app /app/apps/web/.next/standalone ./
 COPY --from=build --chown=app:app /app/apps/web/.next/static ./apps/web/.next/static
 COPY --from=build --chown=app:app /app/apps/web/public ./apps/web/public
 USER app
-EXPOSE 3000
-ENV PORT=3000 HOSTNAME=0.0.0.0
+EXPOSE 3001
+ENV PORT=3001 HOSTNAME=0.0.0.0
 ENTRYPOINT ["dumb-init", "--"]
 CMD ["node", "apps/web/server.js"]

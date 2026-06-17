@@ -1,4 +1,4 @@
-import { Body, Controller, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, NotFoundException, Param, Post, Req, UseGuards } from "@nestjs/common";
 import { JwtAuthGuard } from "../../auth/jwt-auth.guard";
 import { Roles, RbacGuard } from "../../auth/rbac.guard";
 import { OperatorRole } from "@conserige/shared";
@@ -34,9 +34,10 @@ export class MessagesController {
     @Body() dto: SendMessageDto,
     @Req() req: any,
   ) {
-    const conv = await this.prisma.conversation.findUniqueOrThrow({
-      where: { id: conversationId },
+    const conv = await this.prisma.conversation.findFirst({
+      where: { id: conversationId, tenantId: req.user.tenantId },
     });
+    if (!conv) throw new NotFoundException("Conversation not found");
     await this.outbound.add("send", {
       conversationId,
       text: dto.text,

@@ -1,6 +1,6 @@
 # Qatar Concierge — AI WhatsApp Concierge Platform
 
-> Production-grade luxury concierge built around an AI WhatsApp agent and an internal operations dashboard. Customers interact **only** through WhatsApp. Operators run the business through the admin panel.
+> Luxury concierge platform built around an AI WhatsApp agent and an internal operations dashboard. Customers interact **only** through WhatsApp. Operators run the business through the admin panel.
 
 This repository is a TypeScript monorepo containing:
 
@@ -63,8 +63,17 @@ To simulate inbound WhatsApp during local dev:
 pnpm tsx scripts/simulate-wa.ts +97455500001 "أبي أستأجر سيارة فاخرة للأسبوع الجاي"
 ```
 
-API runs at `http://localhost:4000`, Admin at `http://localhost:3000`.
+API runs at `http://localhost:4000`, Admin at `http://localhost:3001`.
 Default seeded admin: `admin@conserige.qa` / `Admin@2026!` (rotate immediately in any non-local env).
+
+Quality gates:
+
+```bash
+pnpm -r lint
+pnpm -r typecheck
+pnpm --filter @conserige/api test
+pnpm -r build
+```
 
 ## High-level architecture
 
@@ -107,7 +116,7 @@ Default seeded admin: `admin@conserige.qa` / `Admin@2026!` (rotate immediately i
 
 ## Engineering principles
 
-1. **Production-first.** No placeholder logic, no fake systems. Real schemas, real queues, real auth, real audit.
+1. **Production-minded.** Real schemas, queues, auth, audit, and tenant boundaries are implemented, while mock/demo integrations are explicitly labeled.
 2. **The AI must never block.** All Claude calls run on a queue with retries, timeouts, fallbacks, and a human escalation path.
 3. **Human-in-the-loop is a first-class feature.** Operator takeover suspends AI within one round-trip. The conversation state machine is explicit.
 4. **Bilingual by default.** Every customer-visible string is language-aware (`ar` / `en`). The AI maintains the customer's chosen tone.
@@ -116,4 +125,12 @@ Default seeded admin: `admin@conserige.qa` / `Admin@2026!` (rotate immediately i
 
 ## Status
 
-Codebase is structured as production scaffolding: complete schema, complete AI prompt architecture, complete backend module wiring, complete admin UI for the core operator surfaces, demo seed data. Plug in real WhatsApp Cloud API and Anthropic credentials in `.env` to take it live.
+Codebase is structured as production scaffolding: complete schema, AI prompt architecture, backend module wiring, admin UI for the core operator surfaces, and demo seed data. Payments are not live in this build: the mock provider is for local demos only, and Stripe/SkipCash adapters are guarded from production until real integrations are implemented and tested.
+
+Before production, confirm:
+
+- `CORS_ALLOWED_ORIGINS` and `REALTIME_ALLOWED_ORIGINS` are explicit HTTPS origins.
+- WhatsApp webhooks use a production provider with raw-body signature verification enabled.
+- `PAYMENT_PROVIDER=mock` is disabled, or the environment is explicitly a controlled demo.
+- Stripe/SkipCash are not enabled until real checkout, refund, and webhook implementations are present.
+- Operator seed credentials are rotated and 2FA policy is enforced.

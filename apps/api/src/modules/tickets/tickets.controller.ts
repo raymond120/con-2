@@ -14,14 +14,13 @@ import { Roles, RbacGuard } from "../../auth/rbac.guard";
 import { TicketsService } from "./tickets.service";
 import {
   OperatorRole,
-  type TicketStatus,
-  type TicketPriority,
+  TicketStatus,
+  TicketPriority,
 } from "@conserige/shared";
 import { IsEnum, IsOptional, IsString, MinLength } from "class-validator";
-import { Type } from "class-transformer";
 
-class TransitionDto {
-  @IsString() to!: string;
+export class TransitionDto {
+  @IsEnum(TicketStatus) to!: TicketStatus;
   @IsOptional() @IsString() reason?: string;
 }
 
@@ -29,8 +28,8 @@ class AssignDto {
   @IsOptional() @IsString() operatorId?: string | null;
 }
 
-class PriorityDto {
-  @IsString() priority!: TicketPriority;
+export class PriorityDto {
+  @IsEnum(TicketPriority) priority!: TicketPriority;
 }
 
 class NoteDto {
@@ -42,7 +41,7 @@ class CreateTicketDto {
   @IsString() serviceTypeId!: string;
   @IsString() title!: string;
   @IsString() @IsOptional() conversationId?: string;
-  @IsString() @IsOptional() priority?: string;
+  @IsEnum(TicketPriority) @IsOptional() priority?: TicketPriority;
   @IsString() @IsOptional() summaryEn?: string;
   @IsString() @IsOptional() summaryAr?: string;
 }
@@ -51,7 +50,7 @@ class PatchTicketDto {
   @IsString() @IsOptional() title?: string;
   @IsString() @IsOptional() summaryEn?: string;
   @IsString() @IsOptional() summaryAr?: string;
-  @IsString() @IsOptional() priority?: string;
+  @IsEnum(TicketPriority) @IsOptional() priority?: TicketPriority;
 }
 
 @Controller("tickets")
@@ -91,8 +90,8 @@ export class TicketsController {
     OperatorRole.SUPPLIER_COORDINATOR,
     OperatorRole.READ_ONLY,
   )
-  get(@Param("id") id: string) {
-    return this.tickets.get(id);
+  get(@Param("id") id: string, @Req() req: any) {
+    return this.tickets.get(id, req.user.tenantId);
   }
 
   @Patch(":id/transition")
@@ -102,7 +101,7 @@ export class TicketsController {
     @Body() dto: TransitionDto,
     @Req() req: any,
   ) {
-    return this.tickets.transition(id, dto.to as TicketStatus, {
+    return this.tickets.transition(id, req.user.tenantId, dto.to, {
       actorId: req.user.sub,
       reason: dto.reason,
     });
@@ -111,19 +110,19 @@ export class TicketsController {
   @Patch(":id/assign")
   @Roles(OperatorRole.ADMIN, OperatorRole.MANAGER)
   assign(@Param("id") id: string, @Body() dto: AssignDto, @Req() req: any) {
-    return this.tickets.assign(id, dto.operatorId ?? null, req.user.sub);
+    return this.tickets.assign(id, req.user.tenantId, dto.operatorId ?? null, req.user.sub);
   }
 
   @Patch(":id/priority")
   @Roles(OperatorRole.ADMIN, OperatorRole.MANAGER, OperatorRole.OPERATOR)
   priority(@Param("id") id: string, @Body() dto: PriorityDto, @Req() req: any) {
-    return this.tickets.setPriority(id, dto.priority, req.user.sub);
+    return this.tickets.setPriority(id, req.user.tenantId, dto.priority, req.user.sub);
   }
 
   @Post(":id/notes")
   @Roles(OperatorRole.ADMIN, OperatorRole.MANAGER, OperatorRole.OPERATOR)
   note(@Param("id") id: string, @Body() dto: NoteDto, @Req() req: any) {
-    return this.tickets.addNote(id, dto.message, req.user.sub);
+    return this.tickets.addNote(id, req.user.tenantId, dto.message, req.user.sub);
   }
 
   @Post()

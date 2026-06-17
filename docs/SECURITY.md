@@ -80,7 +80,7 @@ Audit log retention: 5 years. Tamper detection via per-row hash chained from pre
 
 - TLS terminated at edge (Nginx / cloud LB). HSTS, OCSP stapling.
 - Internal traffic between services in a private VPC; database not publicly exposed.
-- CORS on the API restricted to the admin web origin and `localhost:3000` in dev.
+- CORS and realtime origins are configured through `CORS_ALLOWED_ORIGINS` and `REALTIME_ALLOWED_ORIGINS`. Local development defaults to `http://localhost:3001`; production must provide explicit non-localhost origins.
 - Outbound calls only to whitelisted hosts: WhatsApp provider, Anthropic, S3, observability sinks.
 
 ## 8. Prompt-injection & abuse
